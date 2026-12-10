@@ -18,17 +18,17 @@ If you deployed with Docker Compose, you can update directly from the admin cons
 
 **Prerequisites**
 
-To enable one-click update, configure the following in `docker-compose.yml`:
+To enable one-click update, configure the following in your Compose file (`compose.yaml` or `docker-compose.yml`):
 
-1. **Mount Docker Socket**: Allow the container to control Docker
-2. **Mount docker-compose.yml**: Allow the container to read and update the config file
+1. **Mount Docker Socket**: Allow the container to perform in-place upgrades and rollbacks via the Docker API
+2. **Mount the Compose file (read-write)**: Mount it at `/app/docker-compose.yml` inside the container so it can read and update the image tag
 
 **Configuration Example**
 
 ```yaml
 services:
   api:
-    image: cherrystudio/cherry-studio-enterprise-api:v0.4.10
+    image: cherrystudio/cherry-studio-enterprise-api:latest
     container_name: cherry-studio-enterprise-api
     ports:
       - '3670:3670'
@@ -41,7 +41,7 @@ services:
 
       # Required for one-click update
       - /var/run/docker.sock:/var/run/docker.sock # Mount Docker Socket
-      - ./docker-compose.yml:/app/docker-compose.yml # Mount docker-compose.yml
+      - ./docker-compose.yml:/app/docker-compose.yml # Mount Compose file (./compose.yaml in the release package)
     restart: unless-stopped
 ```
 
@@ -53,17 +53,19 @@ services:
 4. If a new version is available, an **Update now** button and version list will appear
 5. Select the version and click **Update**
 6. The system will automatically:
-   - Pull the new image
-   - Update the image version in docker-compose.yml
-   - Stop old containers
-   - Start new containers
+   - Pull the target API image (no third-party helper image required)
+   - Launch a one-shot updater container from the new API image to replace the API container in place via the Docker API and update the Compose file
+   - Verify `/health` on the new API container; if it fails, automatically roll back to the previous container and Compose file
+   - After the new API starts, automatically drain the previous managed `cherry-astra-worker`, back up `cherry-astra-data`, and upgrade the Worker to the matching Astra image (with automatic rollback on failure)
 7. The page will refresh after the update completes
 
 **Notes**
 
-- Service will be briefly interrupted (typically 10-30 seconds)
-- Do not close the browser or refresh during the update
-- If update fails, check container logs
+- Service will be briefly interrupted (typically 10-30 seconds); do not close or refresh the browser during the update
+- Automatic rollback restores only the container and Compose file—it **does not roll back database migrations or volumes**. Always back up PostgreSQL before major upgrades
+- If you use an external Astra Worker (`ASTRA_WORKER_URL` configured), one-click update upgrades only the API and leaves the external Worker untouched; upgrade the external Worker to the matching version separately
+- Existing Hermes AI employee containers keep running on their current image until you trigger a Hermes image update from the admin console
+- Run `docker logs cherry-studio-enterprise-api-updater` on the host to inspect the result of the last one-click update
 
 ### Method 2: Manual Update
 
@@ -76,32 +78,31 @@ If you did not configure one-click update or prefer manual control, follow these
 docker pull cherrystudio/cherry-studio-enterprise-api:latest
 
 # Or pull a specific version
-docker pull cherrystudio/cherry-studio-enterprise-api:v0.4.10
+docker pull cherrystudio/cherry-studio-enterprise-api:v0.8.0
 
 # China users: use the China mirror for faster pulls:
 docker pull docker-registry.cherry-ai.com/public/cherry-studio-enterprise-api:latest
 ```
 
-**Update docker-compose.yml**
+**Update the Compose file**
 
-Modify the image tag in `docker-compose.yml`:
+Modify the image tag in `compose.yaml` (or `docker-compose.yml`):
 
 ```yaml
 services:
   api:
-    image: cherrystudio/cherry-studio-enterprise-api:v0.4.10 # Update version
+    image: cherrystudio/cherry-studio-enterprise-api:v0.8.0 # Update version
     # ... other configuration unchanged ...
 ```
 
 **Restart services**
 
 ```bash
-# Stop and recreate containers
-docker-compose down
-docker-compose up -d
+# Recreate and start containers
+docker compose up -d
 
 # View logs to confirm startup
-docker-compose logs -f
+docker compose logs -f
 ```
 
 **Verify the update**
@@ -159,7 +160,10 @@ docker-compose logs -f
 **Troubleshooting steps**:
 
 ```bash
-# Check container logs
+# Check the one-click updater container logs (includes rollback details)
+docker logs cherry-studio-enterprise-api-updater
+
+# Check API container logs
 docker logs cherry-studio-enterprise-api
 
 # Check container status

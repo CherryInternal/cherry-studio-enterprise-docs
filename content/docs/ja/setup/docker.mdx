@@ -46,10 +46,12 @@ cherrystudio/cherry-studio-enterprise-api
 
 ### Docker Compose を使用
 
+新規導入にはリリースパッケージの使用を推奨します。リリースパッケージのルートで `scripts/init.sh platform` を実行し、`platform/.env` の `API_URL` を設定したうえで `scripts/check.sh platform` を実行し、検証後に `platform/` で `docker compose up -d` を実行します。デフォルトでは、API がマウントされた `/var/run/docker.sock` を通じて Astra Worker を自動管理するため、Compose に Worker サービスを別途定義する必要はありません。以下のカスタム例でも `/var/run/docker.sock` をマウントすれば Astra が自動で有効になります（詳細は [AI 従業員（Astra）](#ai-従業員astra) を参照）。
+
 ```yaml
 services:
   api:
-    image: cherrystudio/cherry-studio-enterprise-api:v0.4.10
+    image: cherrystudio/cherry-studio-enterprise-api:latest
     container_name: cherry-studio-enterprise
     ports:
       - '3670:3670'
@@ -66,6 +68,7 @@ services:
       - DB_SSL=false
     volumes:
       - ./data:/app/data
+      - /var/run/docker.sock:/var/run/docker.sock # 管理 Astra Worker・Hermes・ワンクリック更新用
     restart: unless-stopped
 ```
 
@@ -94,7 +97,7 @@ services:
 
   # Cherry Studio API
   api:
-    image: cherrystudio/cherry-studio-enterprise-api:v0.4.10
+    image: cherrystudio/cherry-studio-enterprise-api:latest
     container_name: cherry-studio-enterprise
     depends_on:
       postgres:
@@ -122,6 +125,7 @@ services:
     volumes:
       - ./data:/app/data
       - ./logs:/app/logs
+      - /var/run/docker.sock:/var/run/docker.sock # 管理 Astra Worker・Hermes・ワンクリック更新用
 
     restart: unless-stopped
 
@@ -224,6 +228,56 @@ volumes:
   - ./data:/app/data # アプリデータ
   - ./logs:/app/logs # ログ（任意）
 ```
+
+### AI 従業員（Astra）
+
+Astra は独立した Worker コンテナで実行されます。単一 Docker ホストでは、API がマウントされた `/var/run/docker.sock` 経由で `cherry-astra-worker` を自動作成・管理・更新するため、Compose に Worker サービスを別途定義する必要はありません。Kubernetes や API に Docker ソケットをマウントしない環境では、API に `ASTRA_WORKER_URL` と `ASTRA_INTERNAL_TOKEN`（32 文字以上）を両方設定して外部モードを使用してください。
+
+- **管理モード（デフォルト）**：API が内部トークンを自動生成し、API と同じユーザー定義 Docker bridge ネットワークに Worker を接続し、Worker のデータ（サンドボックスユーザーの HOME を含む）を名前付きボリューム `cherry-astra-data` に保存します。Worker はホストポートを公開しません。
+- **API 連動の自動更新**：API 更新後、新しい API は旧 Worker のタスク完了を待って `cherry-astra-data` をバックアップし、同バージョンの Astra イメージへ自動更新します。新 Worker が起動しない場合は、旧コンテナとデータを自動復元します。
+- **ツールサンドボックス**：`node`、`python`、`uv`、`git` などの一般的なツールがプリインストールされ、中国本土の npm および PyPI ミラーが設定されています。各サンドボックスは最大 1 CPU、2 GiB のメモリを使用します。Astra イメージは約 1.5 GB のため、初回のプルにはそれに応じた時間とディスク容量が必要です。
+
+デフォルトでは稼働中の API と同じリポジトリ・バージョンの Astra イメージを使用します。必要に応じて `.env` で次の変数を上書きできます：
+
+| 変数名 | 説明 | デフォルト |
+| --- | --- | --- |
+| `ASTRA_WORKER_IMAGE` | Astra Worker イメージ | 稼働中の API に対応する同バージョンの Astra イメージ |
+| `ASTRA_SANDBOX_IMAGE` | ツールサンドボックスイメージ | Worker イメージと同じ |
+| `ASTRA_DOCKER_NETWORK` | API が複数のカスタム bridge ネットワークに参加している場合に指定するネットワーク名 | API のカスタム bridge ネットワークを自動検出 |
+
+<Callout type="info">
+多数の Docker ネットワークがあるホストでは、15 個の `/16` プール（`172.17.0.0/16`–`172.31.0.0/16`）が埋まると Docker の既定アドレスプールが `192.168.0.0/16` から `/20` サブネットを割り当て、社内 LAN のルートと競合することがあります。ホストの `/etc/docker/daemon.json` で `default-address-pools` を設定し、未使用のプライベート帯域に制限することを推奨します（反映には Docker デーモンの再起動が必要で、競合済みの既存ネットワークは再作成してください）。
+</Callout>
+
+**サンドボックスネットワークと出口プロキシ**
+
+ツールサンドボックスは直接ネットワークを持たず、出口プロキシ経由でのみ公開ホストの HTTP / HTTPS（ポート 80、443）へアクセスできます。プライベートアドレスは既定で遮断されます。Worker は出口プロキシコンテナ `cherry-astra-egress-<id>` と Docker ボリューム `cherry-astra-egress-<id>-<uid>`（`<uid>` は Worker のユーザー ID）を自動作成し、通信を検査・転送します。以下のオプション変数は Worker が読み取ります（リリースパッケージでは `platform/.env` に設定）：
+
+| 変数 | 説明 | デフォルト |
+| --- | --- | --- |
+| `ASTRA_SANDBOX_UPSTREAM_PROXY` | 社内プロキシ（`http://[ユーザー:パスワード@]ホスト:ポート`）。`127.0.0.1` は不可 | 未設定 |
+| `ASTRA_SANDBOX_ALLOWED_CIDRS` | サンドボックスにアクセスを許可するプライベートアドレス（カンマ区切り、例：`10.1.0.0/16`）。任意のポートを許可 | 未設定 |
+
+出口プロキシと上流プロキシに関する注意：
+
+- 出口コンテナは公開ホスト名を自分で解決します。名前解決に失敗したリクエストは拒否され、上流プロキシには渡されません。fake-IP DNS（例：Clash の `198.18.0.0/15`）を使う場合は、上流プロキシ側で内部宛先を遮断してください。
+- 上流プロキシが受け取る `CONNECT` 宛先はドメイン名ではなく IP アドレスのため、ドメイン名ベースの許可ルールとは一致しません。
+- 通常の HTTP（ポート 80）は上流プロキシへ `CONNECT <ip>:80` を送信します。Squid は既定で SSL 以外のポートへの `CONNECT` を拒否するため（`http_access deny CONNECT !SSL_ports`）、ポート 80 を `SSL_ports` に追加するか許可ルールを設定してください。
+- 出口コンテナのリゾルバーは検索ドメインや `/etc/hosts` を参照しません。社内ホストは完全修飾ドメイン名を使うか、IP を `ASTRA_SANDBOX_ALLOWED_CIDRS` に追加してください。
+- 出口プロキシ非対応の旧バージョンへロールバックした場合は、残った出口コンテナとボリュームを手動で削除してください：
+
+```bash
+docker rm -f $(docker ps -aq --filter name=cherry-astra-egress-)
+docker volume rm $(docker volume ls -q --filter name=cherry-astra-egress-)
+```
+
+<Callout type="warn">
+`/var/run/docker.sock` のマウントはホスト上の Docker 制御権限を付与することになります。管理モードでは API と Worker の両方が Docker ソケットをマウントします。API に Docker ソケットをマウントしたくない場合は、下の外部 Worker モードを使用してください（Worker のみ Docker ソケットをマウントします）。
+</Callout>
+
+**外部 Worker モード**
+
+マルチホスト Compose や Kubernetes では、Astra Worker を別途デプロイしてください。API に `ASTRA_WORKER_URL` と `ASTRA_INTERNAL_TOKEN` を設定し、Worker にも同じ `ASTRA_INTERNAL_TOKEN` と、Worker から到達可能な `ASTRA_CONTROL_URL` を設定します。外部モードでは、API は Worker を自動作成・自動更新しません。Astra が利用できない場合は、管理コンソールの原因コードと詳細、および API と Worker のログを確認してください。
 
 ## 導入のベストプラクティス
 
@@ -436,6 +490,7 @@ deploy:
 
 ## 関連ドキュメント
 
+- <DynamicLink href="/[lang]/docs/setup/advanced/update">ソフトウェア更新ガイド</DynamicLink> - ワンクリック更新と手動更新の手順
 - <DynamicLink href="/[lang]/docs/setup/helm">Helm 導入ガイド</DynamicLink> - Kubernetes 環境の導入
 - <DynamicLink href="/[lang]/docs/setup/advanced/database">データベース設定ガイド</DynamicLink> - PostgreSQL の詳細設定
 - <DynamicLink href="/[lang]/docs/setup/advanced/sso">SSO 設定</DynamicLink> - SSO 導入

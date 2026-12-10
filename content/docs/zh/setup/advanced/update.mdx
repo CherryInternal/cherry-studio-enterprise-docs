@@ -19,17 +19,17 @@ import { Callout } from 'fumadocs-ui/components/callout'
 
 **前置条件**
 
-为了启用一键更新功能，您需要在 `docker-compose.yml` 中配置以下内容：
+为了启用一键更新功能，您需要在 Compose 文件（`compose.yaml` 或 `docker-compose.yml`）中配置以下内容：
 
-1. **挂载 Docker Socket**：允许容器内部控制 Docker
-2. **挂载 docker-compose.yml 文件**：允许容器读取和更新配置文件
+1. **挂载 Docker Socket**：允许容器通过 Docker API 完成原地更新与回滚
+2. **以读写方式挂载 Compose 文件**：挂载到容器内 `/app/docker-compose.yml`，用于读取和更新镜像版本
 
 **配置示例**
 
 ```yaml
 services:
   api:
-    image: cherrystudio/cherry-studio-enterprise-api:v0.4.10
+    image: cherrystudio/cherry-studio-enterprise-api:latest
     container_name: cherry-studio-enterprise-api
     ports:
       - '3670:3670'
@@ -42,7 +42,7 @@ services:
 
       # 一键更新必需的挂载
       - /var/run/docker.sock:/var/run/docker.sock # 挂载 Docker Socket
-      - ./docker-compose.yml:/app/docker-compose.yml # 挂载 docker-compose.yml
+      - ./docker-compose.yml:/app/docker-compose.yml # 挂载 Compose 文件（发行包中为 ./compose.yaml）
     restart: unless-stopped
 ```
 
@@ -54,17 +54,19 @@ services:
 4. 如果有新版本可用，会显示「立即更新」按钮和可用版本列表
 5. 选择要更新的版本，点击「更新」按钮
 6. 系统会自动：
-   - 拉取新版本镜像
-   - 更新 docker-compose.yml 中的镜像版本
-   - 停止旧容器
-   - 启动新容器
+   - 拉取目标版本的 API 镜像（无需拉取额外第三方辅助镜像）
+   - 使用新版本 API 镜像启动一次性更新容器，通过 Docker API 原地替换 API 容器并更新 Compose 文件中的镜像版本
+   - 对新 API 执行 `/health` 健康检查；若未通过，自动回滚旧 API 容器和原 Compose 文件
+   - 新 API 启动后，如启用了托管 Astra Worker，后台会自动排空旧 Worker、备份 `cherry-astra-data` 卷并原地升级到同版本 Astra 镜像（失败自动回滚）
 7. 更新完成后，页面会自动刷新
 
 **注意事项**
 
-- 更新过程中服务会短暂中断（通常 10-30 秒）
-- 更新过程中请勿关闭浏览器或刷新页面
-- 如果更新失败，请查看容器日志排查问题
+- 更新过程中服务会短暂中断（通常 10-30 秒），请勿关闭浏览器或刷新页面
+- 自动回滚仅恢复容器和 Compose 文件，**不会回滚数据库迁移或数据卷**，重大版本升级前仍请备份 PostgreSQL 数据库
+- 如果使用外置 Astra Worker（配置了 `ASTRA_WORKER_URL`），一键更新仅升级 API，不会操作外置 Worker，请另行将外置 Worker 升级到相同版本
+- 已有 Hermes AI 员工容器会保持当前镜像版本继续运行，升级 API 后可在管理后台单独触发 Hermes 镜像更新
+- 可在宿主机运行 `docker logs cherry-studio-enterprise-api-updater` 查看上次一键更新的详细日志
 
 ### 方式二：手动更新
 
@@ -77,32 +79,31 @@ services:
 docker pull cherrystudio/cherry-studio-enterprise-api:latest
 
 # 或拉取指定版本
-docker pull cherrystudio/cherry-studio-enterprise-api:v0.4.10
+docker pull cherrystudio/cherry-studio-enterprise-api:v0.8.0
 
 # 国内用户推荐使用国内镜像，速度更快：
 docker pull docker-registry.cherry-ai.com/public/cherry-studio-enterprise-api:latest
 ```
 
-**更新 docker-compose.yml**
+**更新 Compose 文件**
 
-修改 `docker-compose.yml` 中的镜像版本：
+修改 `compose.yaml`（或 `docker-compose.yml`）中的镜像版本：
 
 ```yaml
 services:
   api:
-    image: cherrystudio/cherry-studio-enterprise-api:v0.4.10 # 更新版本号
+    image: cherrystudio/cherry-studio-enterprise-api:v0.8.0 # 更新版本号
     # ... 其他配置保持不变 ...
 ```
 
 **重启服务**
 
 ```bash
-# 停止并重新创建容器
-docker-compose down
-docker-compose up -d
+# 重新创建并启动容器
+docker compose up -d
 
 # 查看日志确认启动成功
-docker-compose logs -f
+docker compose logs -f
 ```
 
 **验证更新**
@@ -160,7 +161,10 @@ docker-compose logs -f
 **排查步骤**：
 
 ```bash
-# 查看容器日志
+# 查看上次一键更新辅助容器日志（包含自动回滚原因）
+docker logs cherry-studio-enterprise-api-updater
+
+# 查看 API 容器日志
 docker logs cherry-studio-enterprise-api
 
 # 检查容器状态
