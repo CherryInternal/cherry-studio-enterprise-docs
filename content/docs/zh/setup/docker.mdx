@@ -46,10 +46,12 @@ cherrystudio/cherry-studio-enterprise-api
 
 ### 使用 Docker Compose
 
+新部署建议使用发行包：在发行包根目录运行 `scripts/init.sh platform`，填写 `platform/.env` 中的 `API_URL`，再运行 `scripts/check.sh platform`，校验通过后在 `platform/` 中执行 `docker compose up -d`。默认情况下，API 会通过挂载的 `/var/run/docker.sock` 自动托管 Astra Worker，无需在 Compose 中单独定义 Worker 服务。下方自定义示例只配置 API 和数据库，挂载 `/var/run/docker.sock` 后同样会自动启用 Astra（详见 [AI 员工（Astra）](#ai-员工astra)）。
+
 ```yaml
 services:
   api:
-    image: cherrystudio/cherry-studio-enterprise-api:v0.4.10
+    image: cherrystudio/cherry-studio-enterprise-api:latest
     container_name: cherry-studio-enterprise
     ports:
       - '3670:3670'
@@ -66,6 +68,7 @@ services:
       - DB_SSL=false
     volumes:
       - ./data:/app/data
+      - /var/run/docker.sock:/var/run/docker.sock # 供托管 Astra Worker、Hermes 与一键更新使用
     restart: unless-stopped
 ```
 
@@ -94,7 +97,7 @@ services:
 
   # Cherry Studio API
   api:
-    image: cherrystudio/cherry-studio-enterprise-api:v0.4.10
+    image: cherrystudio/cherry-studio-enterprise-api:latest
     container_name: cherry-studio-enterprise
     depends_on:
       postgres:
@@ -122,6 +125,7 @@ services:
     volumes:
       - ./data:/app/data
       - ./logs:/app/logs
+      - /var/run/docker.sock:/var/run/docker.sock # 供托管 Astra Worker、Hermes 与一键更新使用
 
     restart: unless-stopped
 
@@ -224,6 +228,56 @@ volumes:
   - ./data:/app/data # 应用数据
   - ./logs:/app/logs # 日志文件（可选）
 ```
+
+### AI 员工（Astra）
+
+Astra 在独立的 Worker 容器中运行。在单机 Docker 部署中，API 默认通过挂载的 `/var/run/docker.sock` 自动创建、管理和升级 `cherry-astra-worker`，无需在 Compose 中单独定义 Worker 服务。如在 Kubernetes 或不给 API 挂载 Docker socket 的环境中使用，可改为外置模式，在 API 上同时设置 `ASTRA_WORKER_URL` 和 `ASTRA_INTERNAL_TOKEN`（至少 32 个字符）。
+
+- **托管模式（默认）**：API 自动生成内部 token，复用与 API 相同的自定义 Docker bridge 网络，并将 Worker 数据（含工具沙箱的用户 HOME）保存在命名卷 `cherry-astra-data`。Worker 不发布宿主机端口。
+- **随 API 自动升级**：升级 API 后，新版本 API 会自动排空旧 Worker、备份 `cherry-astra-data` 卷并原地升级到同版本 Astra 镜像；如果新 Worker 未就绪，会自动回滚旧容器与数据。
+- **工具沙箱**：预装 `node`、`python`、`uv`、`git` 等常用工具，并配置了国内 npm 和 PyPI 镜像源。每个沙箱最多使用 1 CPU 和 2 GiB 内存。Astra 镜像约 1.5 GB，首次拉取需要相应的时间和磁盘空间。
+
+默认使用与当前 API 同仓库同版本的 Astra 镜像，可在 `.env` 中按需覆盖以下变量：
+
+| 变量名 | 描述 | 默认值 |
+| --- | --- | --- |
+| `ASTRA_WORKER_IMAGE` | Astra Worker 镜像 | 与当前 API 镜像对应的同版本 Astra 镜像 |
+| `ASTRA_SANDBOX_IMAGE` | 工具沙箱镜像 | 与 Worker 镜像相同 |
+| `ASTRA_DOCKER_NETWORK` | API 加入多个自定义 bridge 网络时指定 Worker 网络名 | 自动选择 API 所在自定义 bridge 网络 |
+
+<Callout type="info">
+如果宿主机运行了较多 Docker 项目，Docker 默认地址池在占满 15 个 `/16` 网络（`172.17.0.0/16`–`172.31.0.0/16`）后会继续从 `192.168.0.0/16` 分配 `/20` 网段，可能与企业内网路由冲突。建议在宿主机 `/etc/docker/daemon.json` 中配置 `default-address-pools` 将容器网段限制在空闲私网范围内；修改后需重启 Docker 服务，且仅对之后新建的网络生效，已分配到冲突网段的旧网络需重建。
+</Callout>
+
+**沙箱网络与出口代理**
+
+工具沙箱默认无直连网络，仅可经出口代理访问公网 HTTP 和 HTTPS（80、443 端口），不能访问内网地址。Worker 会自动创建出口代理容器 `cherry-astra-egress-<id>` 和 Docker 卷 `cherry-astra-egress-<id>-<uid>`（`<uid>` 为 Worker 用户 ID），负责检查并转发流量。以下可选变量由 Worker 读取（使用发行包时在 `platform/.env` 中配置）：
+
+| 变量 | 说明 | 默认值 |
+| --- | --- | --- |
+| `ASTRA_SANDBOX_UPSTREAM_PROXY` | 公司代理，格式 `http://[用户:密码@]主机:端口`，不能使用 `127.0.0.1` | 不设置 |
+| `ASTRA_SANDBOX_ALLOWED_CIDRS` | 允许沙箱访问的内网地址，逗号分隔（如内部镜像源 `10.1.0.0/16`），不限端口 | 不设置 |
+
+出口代理与上游代理注意事项：
+
+- 出口容器自行解析公网域名；域名解析失败时请求会被拒绝，不会交给上游代理。若使用 fake-IP DNS（如 Clash 的 `198.18.0.0/15`），上游代理必须自行拦截内网目标。
+- 上游代理收到的 `CONNECT` 目标是 IP 而非域名，按域名放行的代理规则不会匹配。
+- 普通 HTTP（80 端口）会先向上游代理发送 `CONNECT <ip>:80`。Squid 默认拒绝非 SSL 端口的 `CONNECT`（`http_access deny CONNECT !SSL_ports`），需将 80 加入 `SSL_ports` 或新增放行规则。
+- 出口容器不使用搜索域也不读取 `/etc/hosts`，内网主机请使用完整域名或将 IP 写入 `ASTRA_SANDBOX_ALLOWED_CIDRS`。
+- 若回滚到不带出口代理的旧版本，可手动清理残留的出口容器和卷：
+
+```bash
+docker rm -f $(docker ps -aq --filter name=cherry-astra-egress-)
+docker volume rm $(docker volume ls -q --filter name=cherry-astra-egress-)
+```
+
+<Callout type="warn">
+挂载 `/var/run/docker.sock` 等同于授予容器宿主机 Docker 的控制权。托管模式下 API 与 Worker 均需挂载 Docker socket；如果不希望给 API 挂载 Docker socket，请改用下方外置 Worker 模式（仅 Worker 挂载 Docker socket）。
+</Callout>
+
+**外置 Worker 模式**
+
+使用自定义多机 Compose 或 Kubernetes 时，请自行部署 Astra Worker：在 API 上设置 `ASTRA_WORKER_URL` 和 `ASTRA_INTERNAL_TOKEN`，在 Worker 上设置同一个 `ASTRA_INTERNAL_TOKEN`，并将 `ASTRA_CONTROL_URL` 指向 Worker 可访问的 API 地址。外置模式下，API 不会自动创建或升级 Worker。Astra 不可用时，可在管理后台查看原因代码和详情，并检查 API 与 Worker 日志。
 
 ## 部署最佳实践
 
@@ -436,6 +490,7 @@ deploy:
 
 ## 相关文档
 
+- <DynamicLink href="/[lang]/docs/setup/advanced/update">软件更新指南</DynamicLink> - 一键更新与手动升级说明
 - <DynamicLink href="/[lang]/docs/setup/helm">Helm 部署指南</DynamicLink> - Kubernetes 环境部署
 - <DynamicLink href="/[lang]/docs/setup/advanced/database">数据库配置指南</DynamicLink> - PostgreSQL 详细配置
 - <DynamicLink href="/[lang]/docs/setup/advanced/sso">单点登录配置</DynamicLink> - SSO 单点登录配置

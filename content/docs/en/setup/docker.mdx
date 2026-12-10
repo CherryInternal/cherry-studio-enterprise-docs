@@ -45,10 +45,12 @@ Users in mainland China are recommended to use the China mirror for faster and m
 
 ### Using Docker Compose
 
+For new deployments, use the release package: run `scripts/init.sh platform` in the release root, fill in `API_URL` in `platform/.env`, run `scripts/check.sh platform`, and start the stack with `docker compose up -d` inside `platform/`. By default, the API manages the Astra Worker automatically through the mounted `/var/run/docker.sock`, so no separate Worker service is needed in Compose. The custom examples below only define the API and database; mounting `/var/run/docker.sock` enables managed Astra automatically (see [AI Employees (Astra)](#ai-employees-astra)).
+
 ```yaml
 services:
   api:
-    image: cherrystudio/cherry-studio-enterprise-api:v0.4.10
+    image: cherrystudio/cherry-studio-enterprise-api:latest
     container_name: cherry-studio-enterprise
     ports:
       - '3670:3670'
@@ -65,6 +67,7 @@ services:
       - DB_SSL=false
     volumes:
       - ./data:/app/data
+      - /var/run/docker.sock:/var/run/docker.sock # For managed Astra Worker, Hermes, and one-click updates
     restart: unless-stopped
 ```
 
@@ -93,7 +96,7 @@ services:
 
   # Cherry Studio API
   api:
-    image: cherrystudio/cherry-studio-enterprise-api:v0.4.10
+    image: cherrystudio/cherry-studio-enterprise-api:latest
     container_name: cherry-studio-enterprise
     depends_on:
       postgres:
@@ -121,6 +124,7 @@ services:
     volumes:
       - ./data:/app/data
       - ./logs:/app/logs
+      - /var/run/docker.sock:/var/run/docker.sock # For managed Astra Worker, Hermes, and one-click updates
 
     restart: unless-stopped
 
@@ -223,6 +227,56 @@ volumes:
   - ./data:/app/data # Application data
   - ./logs:/app/logs # Log files (optional)
 ```
+
+### AI Employees (Astra)
+
+Astra runs in a separate Worker container. On a single Docker host, the API creates, manages, and upgrades `cherry-astra-worker` automatically through `/var/run/docker.sock` without a separate Compose service. In Kubernetes or environments where the API does not mount the Docker socket, use external mode by setting both `ASTRA_WORKER_URL` and `ASTRA_INTERNAL_TOKEN` (at least 32 characters) on the API.
+
+- **Managed mode (default)**: The API generates the internal token, attaches the Worker to the API's user-defined Docker bridge network, and stores Worker data (including the sandbox user's HOME) in the named volume `cherry-astra-data`. The Worker does not publish host ports.
+- **Automatic Worker upgrades**: After an API upgrade, the new API drains the previous Worker, backs up `cherry-astra-data`, and replaces the Worker with the matching Astra image. If the new Worker fails to become ready, the previous container and data are restored automatically.
+- **Tool sandbox**: Preinstalled with `node`, `python`, `uv`, `git`, and other common tools, with mainland China npm and PyPI mirrors configured. Each sandbox uses at most 1 CPU and 2 GiB of memory. The Astra image is about 1.5 GB, so allow time and disk space for the first pull.
+
+By default, managed mode uses the Astra image matching the running API's repository and version. You can override these optional variables in `.env`:
+
+| Variable | Description | Default |
+| --- | --- | --- |
+| `ASTRA_WORKER_IMAGE` | Astra Worker image | Matching Astra image for the running API |
+| `ASTRA_SANDBOX_IMAGE` | Tool sandbox image | Same as the Worker image |
+| `ASTRA_DOCKER_NETWORK` | Bridge network name when the API joins multiple custom bridge networks | Auto-detected API bridge network |
+
+<Callout type="info">
+On hosts with many Docker networks, Docker's default address pool allocates `/20` subnets from `192.168.0.0/16` once the 15 `/16` pools (`172.17.0.0/16`–`172.31.0.0/16`) are full, which can conflict with private LAN routes. Configure `default-address-pools` in `/etc/docker/daemon.json` to keep Docker networks inside an unused private range; restart the Docker daemon afterwards, and recreate any existing network that already received a conflicting subnet.
+</Callout>
+
+**Sandbox Network and Egress Proxy**
+
+The tool sandbox has no direct network access and can only reach public hosts over HTTP and HTTPS (ports 80 and 443) through an egress proxy. Private addresses are blocked by default. The Worker creates an egress proxy container `cherry-astra-egress-<id>` and a Docker volume `cherry-astra-egress-<id>-<uid>` (`<uid>` is the Worker's user ID) to inspect and forward traffic. The Worker reads these optional variables (set them in `platform/.env` when using the release package):
+
+| Variable | Description | Default |
+| --- | --- | --- |
+| `ASTRA_SANDBOX_UPSTREAM_PROXY` | Company proxy, as `http://[user:password@]host:port`. Do not use `127.0.0.1` | Not set |
+| `ASTRA_SANDBOX_ALLOWED_CIDRS` | Private addresses that the sandbox may reach, comma-separated (for example `10.1.0.0/16`). Any port is allowed | Not set |
+
+Notes for the egress proxy and upstream proxy:
+
+- The egress container resolves public names itself. If a name does not resolve, the request is denied and never sent to the upstream proxy. If you use a fake-IP DNS (such as Clash `198.18.0.0/15`), the upstream proxy must block internal targets itself.
+- The upstream proxy receives an IP address as the `CONNECT` target. Proxy allowlists matched by domain name will not match.
+- For plain HTTP (port 80), the egress proxy sends `CONNECT <ip>:80` to the upstream proxy. Squid denies non-SSL `CONNECT` ports by default (`http_access deny CONNECT !SSL_ports`); add port 80 to `SSL_ports` or add an allow rule.
+- The egress container resolver does not use search domains or `/etc/hosts`. Use full domain names or put internal IPs in `ASTRA_SANDBOX_ALLOWED_CIDRS`.
+- After rolling back to an older version without the egress proxy, remove leftover egress containers and volumes manually:
+
+```bash
+docker rm -f $(docker ps -aq --filter name=cherry-astra-egress-)
+docker volume rm $(docker volume ls -q --filter name=cherry-astra-egress-)
+```
+
+<Callout type="warn">
+Mounting `/var/run/docker.sock` grants control over Docker on the host. In managed mode, both the API and the Worker mount the Docker socket. If you do not want the API container to mount the Docker socket, use external Worker mode below (where only the Worker mounts the socket).
+</Callout>
+
+**External Worker Mode**
+
+For multi-host Compose or Kubernetes deployments, deploy the Astra Worker separately. Set `ASTRA_WORKER_URL` and `ASTRA_INTERNAL_TOKEN` on the API, set the same `ASTRA_INTERNAL_TOKEN` on the Worker, and set `ASTRA_CONTROL_URL` to an API address reachable by the Worker. In external mode, the API does not create or upgrade the Worker automatically. If Astra is unavailable, check the reason code and details in the admin console along with the API and Worker logs.
 
 ## Deployment Best Practices
 
@@ -435,6 +489,7 @@ deploy:
 
 ## Related Documents
 
+- [Software update guide](/docs/setup/advanced/update) - One-click update and manual upgrade instructions
 - [Helm deployment guide](/docs/setup/helm) - Deploy to Kubernetes
 - [Database configuration guide](/docs/setup/advanced/database) - PostgreSQL configuration details
 - [SSO configuration](/docs/setup/advanced/sso) - SSO setup
