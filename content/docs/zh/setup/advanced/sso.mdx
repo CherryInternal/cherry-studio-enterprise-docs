@@ -74,8 +74,11 @@ import {Callout} from "fumadocs-ui/components/callout";
 3. 在 **安全设置 → 重定向 URL** 添加后台显示的回调地址。
 4. 在 **权限管理** 开通：
    - 获取企业信息（`tenant:tenant:readonly`）
-   - 获取用户邮箱信息（`contact:user.email:readonly`，需要邮箱时）
+   - 获取用户受雇信息（`contact:user.employee:readonly`，需要企业邮箱或工号时）
+   - 获取用户邮箱信息（`contact:user.email:readonly`，需要成员填写的联系邮箱时）
    - 获取用户手机号（`contact:user.phone:readonly`，需要手机号时）
+
+   权限发生变化后，回到后台重新保存一次身份源。
 5. 在 **版本管理与发布** 创建版本，设置可用范围，把需要登录的成员加进去，提交后由企业管理员审核通过。
 
 官方文档：[企业自建应用开发流程](https://open.feishu.cn/document/home/introduction-to-custom-app-development/self-built-application-development-process)、[获取授权码](https://open.feishu.cn/document/authentication-management/access-token/obtain-oauth-code)。
