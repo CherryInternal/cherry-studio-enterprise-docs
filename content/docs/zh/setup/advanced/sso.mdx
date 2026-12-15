@@ -140,26 +140,226 @@ import {Callout} from "fumadocs-ui/components/callout";
 
 ## 身份平台
 
-以下平台都通过 OIDC 接入。在平台一侧创建 Web 应用，把后台显示的回调地址登记为重定向 URI。
+以下平台都通过 OIDC 接入。在平台一侧创建有后端的 Web 应用（授权码流程），把后台显示的回调地址登记为重定向 URI。
 
-官方文档：[Microsoft Entra ID 注册应用](https://learn.microsoft.com/zh-cn/entra/identity-platform/quickstart-register-app)、[Google OpenID Connect](https://developers.google.com/identity/openid-connect/openid-connect)。
+登录时默认请求 `openid profile email`。需要其他范围时，在后台 **高级设置** 的 Scopes 里添加。
 
-| 平台 | 后台字段 |
+### Microsoft Entra ID
+
+**在 Microsoft Entra 一侧**
+
+1. 登录 [Microsoft Entra 管理中心](https://entra.microsoft.com)（世纪互联为 [entra.microsoftonline.cn](https://entra.microsoftonline.cn)），在 **Entra ID → 应用注册** 点 **新建注册**。**支持的帐户类型** 选 **仅限单租户**，点 **注册**。
+2. 在应用的 **概述** 页复制 **应用程序（客户端）ID**。租户 ID 在 **Entra ID → 概述 → 属性** 的 **租户 ID**。
+3. 在应用的 **管理 → 身份验证** 点 **添加重定向 URI**，平台选 **Web**，填后台显示的回调地址，点 **配置**。
+4. 在 **证书和机密 → 客户端密码** 点 **新建客户端密码**，选择过期时间，添加后复制 **值**。值只在创建后显示一次。
+5. 在 **管理 → 令牌配置** 点 **添加可选声明**，令牌类型选 **ID**，添加 `xms_edov`。也可以在 **清单** 的 `optionalClaims.idToken` 里添加 `{"name": "xms_edov", "essential": false}`。
+
+| 登录时读取 | 需要的设置 | 是否必需 |
+| --- | --- | --- |
+| 成员身份、所属租户、姓名 | 无需设置 | — |
+| 邮箱 | 用户在 Entra 里有邮箱地址 | 可选 |
+| 邮箱域名是否已验证（`xms_edov`） | 第 5 步的可选声明 | 可选，切换身份源时"已验证域名的邮箱"规则使用 |
+
+登录后不提供手机号。
+
+租户内的所有用户默认都可以登录。只允许部分用户登录时，在 **Entra ID → 企业应用** 打开该应用，在 **属性** 把 **需要分配吗?** 设为 **是**，再到 **用户和组** 点 **添加用户/组**。开启后需要为应用授予管理员同意。
+
+客户端密码最长 24 个月。到期前新建一个，并在后台更新 Client Secret。
+
+官方文档：[注册应用](https://learn.microsoft.com/zh-cn/entra/identity-platform/quickstart-register-app)、[添加重定向 URI](https://learn.microsoft.com/zh-cn/entra/identity-platform/how-to-add-redirect-uri)、[添加客户端密码](https://learn.microsoft.com/zh-cn/entra/identity-platform/how-to-add-credentials)、[查找租户 ID](https://learn.microsoft.com/zh-cn/entra/fundamentals/how-to-find-tenant)、[配置可选声明](https://learn.microsoft.com/zh-cn/entra/identity-platform/optional-claims)、[可选声明参考](https://learn.microsoft.com/zh-cn/entra/identity-platform/optional-claims-reference)、[将应用限制为一组用户](https://learn.microsoft.com/zh-cn/entra/identity-platform/howto-restrict-your-app-to-a-set-of-users)、[国家云](https://learn.microsoft.com/zh-cn/entra/identity-platform/authentication-national-cloud)。世纪互联的同名文档在 [docs.azure.cn](https://docs.azure.cn/zh-cn/entra/identity-platform/quickstart-register-app)。
+
+**在后台**
+
+| 后台字段 | 取值 |
 | --- | --- |
-| Microsoft Entra ID | 云环境（国际版或世纪互联）、租户 ID、Client ID、Client Secret |
-| Google Workspace | Workspace 域名、Client ID、Client Secret |
-| Okta | Okta 域名、授权服务器、Client ID、Client Secret |
-| Keycloak | 服务地址、Realm、Client ID、Client Secret |
-| Authing | 应用域名、Client ID、Client Secret |
-| Casdoor | 服务地址、组织名称、Client ID、Client Secret |
-| 飞书集成平台 | 服务发现地址、Client ID、Client Secret |
+| 云环境 | 国际版或世纪互联，与注册应用的管理中心一致 |
+| 租户 ID | 租户 ID，GUID 格式，例如 `3f9a2c1e-7b4d-4e8a-9c6f-2d1b8e5a7c40` |
+| Client ID | 应用程序（客户端）ID |
+| Client Secret | 客户端密码的值 |
 
-- Microsoft Entra ID 只允许所填租户的成员登录。需要按邮箱域名对上原账号时，在应用注册的 **令牌配置** 里为 ID 令牌添加可选声明 `xms_edov`，见[可选声明参考](https://learn.microsoft.com/zh-cn/entra/identity-platform/optional-claims-reference)。
-- Google Workspace 只允许所填域名的账号登录。
-- Casdoor 只允许所填组织的用户登录。
-- 飞书集成平台适用于已开通集成平台的企业，在 **飞书集成平台 → 身份集成 → 应用单点登录** 新建应用。
+只允许所填租户的成员登录。
 
 <img src="/assets/images/zh/sso/form-entra.webp" alt="Microsoft Entra ID 的配置表单" style={{width: '70%'}} />
+
+### Google Workspace
+
+<Callout type="warn">
+Google 要求重定向 URI 使用 HTTPS，主机不能是 IP 地址，域名后缀需在公共后缀列表内。服务的对外地址（`API_URL`）需要先配置成这样的域名。
+</Callout>
+
+**在 Google 一侧**
+
+1. 登录 Google Cloud 控制台，选择一个属于本组织的项目，打开 [Google Auth Platform](https://console.developers.google.com/auth/overview)。首次使用时按提示完成应用注册。
+2. 在 [Audience](https://console.developers.google.com/auth/audience) 页，**User type** 选 **Internal**。
+3. 在 [Clients](https://console.developers.google.com/auth/clients) 页点 **Create client**，**Application type** 选 **Web application**，在 **Authorized redirect URIs** 添加后台显示的回调地址，点 **Create**。
+4. 创建完成时复制 Client ID 和 Client secret。Client secret 只在创建时完整显示。
+
+| 登录时读取 | 需要的设置 | 是否必需 |
+| --- | --- | --- |
+| 成员身份、姓名、邮箱 | 无需设置 | — |
+| 账号所属的域名（`hd`） | 账号属于 Google Workspace 或 Cloud 组织 | 必需 |
+
+登录后不提供手机号。
+
+**User type** 为 **Internal** 时，只有本组织的账号能完成授权。
+
+官方文档：[OpenID Connect](https://developers.google.com/identity/openid-connect/openid-connect)、[Manage OAuth Clients](https://support.google.com/cloud/answer/15549257)、[Manage App Audience](https://support.google.com/cloud/answer/15549945)。
+
+**在后台**
+
+| 后台字段 | 取值 |
+| --- | --- |
+| 公司域名 | Workspace 的域名，例如 `example.com`。可以填多个 |
+| Client ID、Client Secret | 第 4 步复制的凭证 |
+
+只允许所填域名的账号登录。
+
+### Okta
+
+**在 Okta 一侧**
+
+1. 登录 Okta Admin Console，在 **Applications → Applications** 点 **Create App Integration**。**Sign-in method** 选 **OIDC - OpenID Connect**，应用类型选 **Web Application**，点 **Next**。
+2. **Grant type** 保留 **Authorization Code**。在 **Sign-in redirect URIs** 填后台显示的回调地址。
+3. 在 **Assignments** 选择全员可用，或选 **Limit access to selected groups** 并填需要登录的组。点 **Save**。
+4. 在应用的 **General** 页签复制 **Client ID**。**Client authentication** 选 **Client secret**，复制 Client secret。
+5. 点 Admin Console 右上角的用户名，下拉菜单里显示 Okta 域名，例如 `example.okta.com`。
+
+| 登录时读取 | 需要的设置 | 是否必需 |
+| --- | --- | --- |
+| 成员身份、姓名、邮箱 | 无需设置 | — |
+
+只有分配给应用的用户和组可以登录。之后要调整时，在应用的 **Assignments** 页签点 **Assign to People** 或 **Assign to Groups**。
+
+官方文档：[Create OIDC app integrations](https://help.okta.com/en-us/content/topics/apps/apps_app_integration_wizard_oidc.htm)、[Assign app integrations](https://help.okta.com/en-us/content/topics/apps/apps-assign-applications.htm)、[Authorization servers](https://developer.okta.com/docs/concepts/auth-servers/)、[Configure an access policy](https://developer.okta.com/docs/guides/configure-access-policy/main/)、[Find your Okta domain](https://developer.okta.com/docs/guides/find-your-domain/main/)。
+
+**在后台**
+
+| 后台字段 | 取值 |
+| --- | --- |
+| Okta 域名 | Okta 域名，例如 `example.okta.com` |
+| 授权服务器 | 见下表 |
+| Client ID、Client Secret | 应用的凭证 |
+
+| 授权服务器 | 对应 Okta 里的 | Issuer |
+| --- | --- | --- |
+| 组织级 | Org authorization server | `https://{Okta 域名}` |
+| 默认 | 名为 default 的 custom authorization server | `https://{Okta 域名}/oauth2/default` |
+| 自定义 | 自建的 custom authorization server。Server ID 在 **Security → API → Authorization Servers** | `https://{Okta 域名}/oauth2/{Server ID}` |
+
+- 没有开通 API Access Management 的 Okta 组织选 **组织级**。
+- 选 **默认** 或 **自定义** 时，该授权服务器的 **Access Policies** 里需要有适用于本应用的策略和规则。
+
+### Keycloak
+
+**在 Keycloak 一侧**
+
+1. 登录 Keycloak Admin Console，切换到员工所在的 Realm，点 **Clients → Create client**。**Client type** 保留 **OpenID Connect**，填 **Client ID**。
+2. 打开 **Client authentication**，保留 **Standard flow**。
+3. 在 **Valid redirect URIs** 填后台显示的回调地址，保存。
+4. 在 **Credentials** 页签，**Client Authenticator** 保留 **Client ID and Secret**，复制 Client Secret。
+
+| 登录时读取 | 需要的设置 | 是否必需 |
+| --- | --- | --- |
+| 成员身份 | 无需设置 | — |
+| 姓名、邮箱 | Client 的 **Client scopes** 里有 `profile`、`email` | 可选 |
+
+官方文档：[Creating an OpenID Connect client](https://www.keycloak.org/docs/latest/server_admin/index.html#proc-creating-oidc-client_server_administration_guide)、[Confidential client credentials](https://www.keycloak.org/docs/latest/server_admin/index.html#_client-credentials)、[Client scopes](https://www.keycloak.org/docs/latest/server_admin/index.html#_client_scopes)、[OIDC endpoints](https://www.keycloak.org/securing-apps/oidc-layers)。
+
+**在后台**
+
+| 后台字段 | 取值 |
+| --- | --- |
+| 地址 | Keycloak 的访问地址，例如 `https://id.company.com` |
+| Realm | Realm 的名称 |
+| Client ID、Client Secret | Client 的凭证 |
+
+后台按 `{地址}/realms/{Realm}` 生成 Issuer，可在 **高级设置** 查看。它需要与 `{地址}/realms/{Realm}/.well-known/openid-configuration` 里的 `issuer` 完全相同。
+
+### Authing
+
+**在 Authing 一侧**
+
+1. 登录 Authing 控制台，在 **应用 → 自建应用** 点 **创建自建应用**，填 **应用名称** 和 **认证地址**，选择应用类型，点 **创建**。
+2. 在应用详情的 **应用配置**，把后台显示的回调地址填到 **认证配置 → 登录回调 URL**，并从 **端点信息** 复制 App ID 和 App Secret。
+3. 在 **协议配置**，授权模式保留 `authorization_code`，**换取 token 身份验证方式** 选 `client_secret_basic`，**id_token 签名算法** 选 `RS256`。
+4. 在 **访问授权 → 应用访问控制** 设置可以登录的用户。默认权限为 **允许所有用户访问**。
+
+| 登录时读取 | 需要的设置 | 是否必需 |
+| --- | --- | --- |
+| 成员身份、姓名、邮箱 | 无需设置 | — |
+| 手机号 | 在后台 **高级设置** 的 Scopes 里加上 `phone` | 可选 |
+
+官方文档：[创建自建应用](https://docs.authing.cn/v2/guides/app-new/create-app/create-app.html)、[应用配置](https://docs.authing.cn/v2/guides/app-new/create-app/app-configuration.html)、[协议配置](https://docs.authing.cn/v2/guides/app-new/create-app/protocol-config.html)、[成为 OpenID Connect 身份源](https://docs.authing.cn/v2/guides/federation/oidc.html)、[访问授权](https://docs.authing.cn/v2/guides/app-new/create-app/application-access-control.html)、[scope 对应的用户信息](https://docs.authing.cn/v2/concepts/oidc-common-questions.html)。
+
+**在后台**
+
+| 后台字段 | 取值 |
+| --- | --- |
+| 应用域名 | 认证地址的域名，例如 `company.authing.cn` |
+| Client ID、Client Secret | 应用的 App ID 和 App Secret |
+
+### Casdoor
+
+**在 Casdoor 一侧**
+
+1. 登录 Casdoor 管理后台，在 **Identity → Applications** 添加应用，**Organization** 选员工所在的组织。
+2. 在 **Redirect URLs** 添加后台显示的回调地址，保存。
+3. 在应用的 **OIDC/OAuth** 页签复制 Client ID 和 Client secret。**Token format** 保留 `JWT`，**Token fields** 留空。
+
+| 登录时读取 | 需要的设置 | 是否必需 |
+| --- | --- | --- |
+| 成员身份、所属组织 | **Token format** 为 `JWT` | 必需 |
+| 用户名、姓名、邮箱 | 无需设置 | — |
+| 手机号 | 在后台 **高级设置** 的 Scopes 里加上 `phone`，并把字段映射里的手机号改为 `phone` | 可选 |
+
+官方文档：[Create and configure an application](https://casdoor.ai/docs/application/config/)、[Application terminology](https://casdoor.ai/docs/application/terminology/)、[Standard OIDC client](https://casdoor.ai/docs/how-to-connect/oidc-client/)、[Token format](https://casdoor.ai/docs/token/overview/)。
+
+**在后台**
+
+| 后台字段 | 取值 |
+| --- | --- |
+| 地址 | Casdoor 的访问地址，例如 `https://id.company.com`。组织开启了 **Use organization issuer** 时填 `https://id.company.com/orgs/{组织名}` |
+| 组织 | 应用所属组织的名称 |
+| Client ID、Client Secret | 应用的凭证 |
+
+只允许所填组织的用户登录。
+
+### 飞书集成平台
+
+<Callout type="warn">
+飞书集成平台的登录回调地址只支持 HTTPS。服务的对外地址（`API_URL`）需要先配置成 HTTPS 地址。
+</Callout>
+
+应用单点登录需要飞书商业专业版及以上或企业版，由有"身份集成"管理权限的管理员配置。
+
+**在飞书集成平台一侧**
+
+1. 登录[飞书集成平台](https://anycross.feishu.cn/)，在 **身份集成 → 应用单点登录** 点 **新建应用**，选择自建应用。
+2. 在 **认证配置 → 登录回调 URL** 填后台显示的回调地址。
+3. 在 OIDC 协议配置的 **权限范围 (Scope)** 勾选 `profile`、`email`、`phone`。
+4. 在 **访问授权 → 应用访问控制** 添加可访问成员。
+5. 点 **保存并启用**。
+6. 从页面右侧的 **应用凭证** 和 **协议端点** 复制应用凭证和服务发现地址。
+
+| 登录时读取 | 需要的设置 | 是否必需 |
+| --- | --- | --- |
+| 成员身份 | 无需设置 | — |
+| 姓名、工号 | 勾选 `profile` | 必需 |
+| 邮箱 | 勾选 `email` | 必需 |
+| 手机号 | 勾选 `phone` | 必需 |
+
+不需要其中某一项时，在飞书一侧不勾选，并在后台 **高级设置** 的 Scopes 里去掉同名的范围。
+
+官方文档：[配置应用单点登录](https://anycross.feishu.cn/documentation/platform/configure-sso)、[OIDC 协议](https://anycross.feishu.cn/documentation/sso/protocol/OIDC)、[快速上手飞书集成平台](https://www.feishu.cn/hc/zh-CN/articles/424209443897)。
+
+**在后台**
+
+| 后台字段 | 取值 |
+| --- | --- |
+| 服务发现地址 | 协议端点里的服务发现地址 |
+| Client ID、Client Secret | 应用凭证 |
+
+飞书一侧的 ID Token 签名算法不是 RS256 时，在后台 **高级设置** 把 **ID Token 签名算法** 改成相同的值。
 
 ## 通用协议
 
@@ -170,7 +370,7 @@ import {Callout} from "fumadocs-ui/components/callout";
 | Issuer | 身份源的签发地址，后台从它读取发现文档。需与发现文档里的 `issuer` 完全相同 |
 | Client ID、Client Secret | 应用的凭证 |
 
-**高级设置** 里可以修改 Scopes、客户端认证方式和属性映射。
+**高级设置** 里可以修改 Scopes、令牌端点认证方式和字段映射。
 
 <img src="/assets/images/zh/sso/form-oidc.webp" alt="OIDC 的配置表单" style={{width: '70%'}} />
 
@@ -184,7 +384,7 @@ import {Callout} from "fumadocs-ui/components/callout";
 - 身份源的元数据需要包含 HTTP-Redirect 方式的登录地址。
 - 登录由本服务发起。请用后台的 **测试登录** 验证，身份源后台自带的测试按钮不适用。
 - 默认要求身份源对响应和断言都签名。身份源只对断言签名时，在 **高级设置** 关闭"响应必须签名"，或在身份源一侧改为同时签名。Microsoft Entra ID 默认只对断言签名，见[证书签名选项](https://learn.microsoft.com/zh-cn/entra/identity/enterprise-apps/certificate-signing-options)。
-- 默认用 NameID 作为用户 ID，从 `displayName`、`email`、`mobile` 属性读取姓名、邮箱和手机号。身份源使用别的属性名时，在 **高级设置** 的属性映射里修改。
+- 默认用 NameID 作为用户 ID，从 `displayName`、`email`、`mobile` 属性读取姓名、邮箱和手机号。身份源使用别的属性名时，在 **高级设置** 的字段映射里修改。
 
 <img src="/assets/images/zh/sso/form-saml.webp" alt="SAML 的配置表单" style={{width: '70%'}} />
 
@@ -269,4 +469,8 @@ SAML 登录需要服务的对外地址使用 HTTPS。
 | 应用缺少必需的权限 | 在开放平台为应用开通权限并发布。钉钉还需确认通讯录权限范围覆盖该成员 |
 | 企业微信扫码后提示无权限 | 把该成员加入应用的可见范围 |
 | 飞书测试登录通过，但邮箱、手机号为空 | 开通对应权限，等版本审核通过后重新保存身份源 |
+| Okta 测试登录提示"身份源返回了错误" | 授权服务器选了"默认"或"自定义"，但 Okta 组织没有该授权服务器。改选"组织级" |
+| Casdoor 登录提示"不是本企业成员" | 账号不属于所填的组织，或应用的 Token format 不带 `owner` |
+| 飞书集成平台登录时提示"当前用户没有此 SSO 应用的访问权限" | 在 **访问授权 → 应用访问控制** 添加该成员 |
+| 飞书集成平台登录时提示"redirect_uri 未配置在 SSO应用的登录回调 URL 列表内" | 登录回调 URL 需要与后台显示的回调地址完全相同 |
 | 没有开通账号 | 打开"首次登录自动开通"，或由管理员先创建账号 |
