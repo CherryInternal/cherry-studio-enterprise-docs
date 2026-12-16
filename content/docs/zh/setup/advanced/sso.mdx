@@ -20,10 +20,11 @@ import {Callout} from "fumadocs-ui/components/callout";
 ## 配置步骤
 
 1. 打开 **系统设置 → 登录**，点 **新增身份源**，选择类型。
-2. 把编辑框里 **地址** 一栏的回调地址登记到身份源一侧。
-3. 填写连接信息，见下文各身份源的说明。
-4. 点 **测试登录**，用一个公司账号登录。测试只验证身份，不会创建或绑定账号。
-5. 测试通过后点 **创建并启用**。
+2. 在身份源一侧创建应用，应用名称填 **Cherry Studio**。员工登录时，钉钉、企业微信等平台的登录页会显示这个名称。
+3. 把编辑框里 **地址** 一栏的回调地址登记到身份源一侧。
+4. 填写连接信息，见下文各身份源的说明。
+5. 点 **测试登录**，用一个公司账号登录。测试只验证身份，不会创建或绑定账号。
+6. 测试通过后点 **创建并启用**。
 
 启用后，登录页出现 **使用企业 SSO 登录**。
 
@@ -45,7 +46,7 @@ import {Callout} from "fumadocs-ui/components/callout";
 
 **在钉钉一侧**
 
-1. 登录[钉钉开发者后台](https://open-dev.dingtalk.com/)，在 **应用开发 → 企业内部应用** 创建应用。操作的账号需要有应用开发权限，由企业管理员在钉钉管理后台的 **安全与权限 → 权限管理 → 子管理员** 添加，见[获取开发者权限](https://open.dingtalk.com/document/dingstart/obtain-developer-permissions)。
+1. 登录[钉钉开发者后台](https://open-dev.dingtalk.com/)，在 **应用开发 → 企业内部应用** 创建应用，名称填 Cherry Studio。操作的账号需要有应用开发权限，由企业管理员在钉钉管理后台的 **安全与权限 → 权限管理 → 子管理员** 添加，见[获取开发者权限](https://open.dingtalk.com/document/dingstart/obtain-developer-permissions)。
 2. 在 **凭证与基础信息** 复制 Client ID 和 Client Secret。CorpId 在开发者后台首页。
 3. 在 **开发配置 → 安全设置** 的 **重定向 URL（回调域名）** 填后台显示的回调地址。同一页的 **IP 白名单** 可以留空；填写后只有名单内的地址可以调用接口，需要包含部署服务器的出口 IP。
 4. 在 **开发配置 → 权限管理** 搜索下表的权限，点 **立即开通**。通讯录接口的 **权限范围** 选全部员工，或覆盖所有需要登录的成员。
@@ -74,7 +75,7 @@ import {Callout} from "fumadocs-ui/components/callout";
 
 **在飞书一侧**
 
-1. 登录[飞书开放平台](https://open.feishu.cn/app)（Lark 为 [Lark Developer](https://open.larksuite.com/app)），创建企业自建应用。
+1. 登录[飞书开放平台](https://open.feishu.cn/app)（Lark 为 [Lark Developer](https://open.larksuite.com/app)），创建企业自建应用，名称填 Cherry Studio。
 2. 在 **凭证与基础信息** 复制 App ID 和 App Secret。
 3. 在 **安全设置 → 重定向 URL** 添加后台显示的回调地址。
 4. 在 **权限管理** 点 **开通权限**，按下表的权限标识搜索并开通。
@@ -118,7 +119,7 @@ import {Callout} from "fumadocs-ui/components/callout";
 
 **在企业微信一侧**
 
-1. 登录[企业微信管理后台](https://work.weixin.qq.com/wework_admin/frame)，在 **应用管理 → 自建** 创建应用，可见范围选择需要登录的成员。
+1. 登录[企业微信管理后台](https://work.weixin.qq.com/wework_admin/frame)，在 **应用管理 → 自建** 创建应用，名称填 Cherry Studio，可见范围选择需要登录的成员。
 2. 在应用详情复制 AgentId 和 Secret。CorpID 在 **我的企业 → 企业信息** 底部。
 3. 在应用详情的 **企业微信授权登录 → Web 网页** 把回调地址的域名设为授权回调域，只填域名，例如 `ai.example.com`。按页面提示下载校验文件并完成域名校验。
 4. 在应用详情的 **企业可信 IP** 填部署服务器的出口 IP。保存后约 1 分钟生效。
@@ -150,7 +151,7 @@ import {Callout} from "fumadocs-ui/components/callout";
 
 **在 Microsoft Entra 一侧**
 
-1. 登录 [Microsoft Entra 管理中心](https://entra.microsoft.com)（世纪互联为 [entra.microsoftonline.cn](https://entra.microsoftonline.cn)），在 **Entra ID → 应用注册** 点 **新建注册**。**支持的帐户类型** 选 **仅限单租户**，点 **注册**。
+1. 登录 [Microsoft Entra 管理中心](https://entra.microsoft.com)（世纪互联为 [entra.microsoftonline.cn](https://entra.microsoftonline.cn)），在 **Entra ID → 应用注册** 点 **新建注册**，名称填 Cherry Studio。**支持的帐户类型** 选 **仅限单租户**，点 **注册**。
 2. 在应用的 **概述** 页复制 **应用程序（客户端）ID**。租户 ID 在 **Entra ID → 概述 → 属性** 的 **租户 ID**。
 3. 在应用的 **管理 → 身份验证** 点 **添加重定向 URI**，平台选 **Web**，填后台显示的回调地址，点 **配置**。
 4. 在 **证书和机密 → 客户端密码** 点 **新建客户端密码**，选择过期时间，添加后复制 **值**。值只在创建后显示一次。
@@ -281,7 +282,7 @@ Google 要求重定向 URI 使用 HTTPS，主机不能是 IP 地址，域名后�
 
 **在 Authing 一侧**
 
-1. 登录 Authing 控制台，在 **应用 → 自建应用** 点 **创建自建应用**，填 **应用名称** 和 **认证地址**，选择应用类型，点 **创建**。
+1. 登录 Authing 控制台，在 **应用 → 自建应用** 点 **创建自建应用**，**应用名称** 填 Cherry Studio，填写 **认证地址**，选择应用类型，点 **创建**。
 2. 在应用详情的 **应用配置**，把后台显示的回调地址填到 **认证配置 → 登录回调 URL**，并从 **端点信息** 复制 App ID 和 App Secret。
 3. 在 **协议配置**，授权模式保留 `authorization_code`，**换取 token 身份验证方式** 选 `client_secret_basic`，**id_token 签名算法** 选 `RS256`。
 4. 在 **访问授权 → 应用访问控制** 设置可以登录的用户。默认权限为 **允许所有用户访问**。
