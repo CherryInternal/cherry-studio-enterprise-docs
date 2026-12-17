@@ -78,19 +78,23 @@ function stripPremiumBlocks(body) {
   return body.replace(/<PremiumOnly>[\s\S]*?<\/PremiumOnly>/g, '')
 }
 
+// Same custom heading ID syntax as fumadocs' remarkHeading: `## Title [#custom-id]`.
+const CUSTOM_HEADING_ID = /\s*\[#([^]+?)]\s*$/
+
 function extractHeadings(body) {
   const clean = stripPremiumBlocks(body).replace(/```[\s\S]*?```/g, '')
   const headings = []
   const regex = /^(#{1,3})\s+(.+)$/gm
   let m
   while ((m = regex.exec(clean))) {
-    const text = m[2]
+    const custom = CUSTOM_HEADING_ID.exec(m[2])
+    const text = (custom ? m[2].slice(0, custom.index) : m[2])
       .replace(/\*\*/g, '')
       .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
       .replace(/`([^`]+)`/g, '$1')
       .replace(/[🛠️🚀☁️⚖️📚🏷️🌍🐧💰❓]/gu, '')
       .trim()
-    if (text) headings.push({ id: slugify(text), content: text })
+    if (text) headings.push({ id: custom?.[1] ?? slugify(text), content: text })
   }
   return headings
 }
