@@ -1,111 +1,551 @@
 ---
 title: 单点登录
-description: "集成 Casdoor 作为统一身份认证系统，提供企业级单点登录 (SSO) 功能，支持 OAuth 2.0 协议。"
+description: "接入企业身份源，让员工用公司账号登录。支持钉钉、飞书、企业微信、Microsoft Entra ID 等身份平台，以及 OIDC、SAML、LDAP。"
 ---
 
-## 功能特性
+import {Callout} from "fumadocs-ui/components/callout";
 
-- **统一身份认证**：用户只需登录一次即可访问所有相关应用
-- **用户管理**：集中管理企业用户账号和权限
-- **多种登录方式**：支持用户名密码、第三方登录等多种认证方式
-- **安全保障**：基于 OAuth 2.0 协议，确保认证过程的安全性
+管理员在后台添加身份源后，员工可以用公司账号登录客户端和管理后台。
 
-## 环境变量配置
+## 支持的身份源
 
-在 Docker 容器或环境变量中配置以下 Casdoor 相关参数：
+| 类型 | 身份源 |
+| --- | --- |
+| 办公平台 | 钉钉、飞书 / Lark、企业微信（企业自建应用） |
+| 身份平台 | Microsoft Entra ID、Google Workspace、Okta、Keycloak、Authing、Casdoor、飞书集成平台 |
+| 通用协议 | OIDC、SAML 2.0、LDAP / Active Directory |
 
-```bash
-# Casdoor 服务配置
-CASDOOR_ENDPOINT=https://auth.cherry-ai.com          # Casdoor 服务地址
-CASDOOR_APP_ID=d29cf4a499060d916d5e                  # 应用 ID
-CASDOOR_APP_SECRET=your-casdoor-app-secret                     # 应用密钥
-CASDOOR_ORGANIZATION_NAME=cherry-studio               # 组织名称
-CASDOOR_APPLICATION_NAME=cherry-studio-enterprise    # 应用名称
-```
+可以同时启用多个身份源。
 
-## Docker Compose 配置
+## 配置步骤
 
-在 `docker-compose.yml` 中添加 Casdoor 配置：
+1. 打开 **系统设置 → 登录**，点 **新增身份源**，选择类型。
+2. 在身份源一侧创建应用。应用名称和图标不影响登录，员工登录时会在钉钉、企业微信等平台的登录页上看到它们，可以使用 Cherry Studio 和 [Cherry Studio 图标](/assets/images/shared/cherry-studio-app-icon.png)（PNG，500 × 500）。
+3. 把编辑框里 **地址** 一栏的回调地址登记到身份源一侧。
+4. 填写连接信息，见下文各身份源的说明。
+5. 点 **测试登录**，用一个公司账号登录。测试只验证身份，不会创建或绑定账号。
+6. 测试通过后点 **创建并启用**。
 
-```yaml
-services:
-  cherry-studio-enterprise-api:
-    image: cherrystudio/cherry-studio-enterprise-api:latest
-    container_name: cherry-studio-enterprise-api
-    environment:
-      # 此处省略其他必要配置
-      # Casdoor SSO 配置
-      - CASDOOR_ENDPOINT=https://auth.cherry-ai.com
-      - CASDOOR_APP_ID=d29cf4a499060d916d5e
-      - CASDOOR_APP_SECRET=your-casdoor-app-secret
-      - CASDOOR_ORGANIZATION_NAME=cherry-studio
-      - CASDOOR_APPLICATION_NAME=cherry-studio-enterprise
-    ports:
-      - '3670:3670'
-      - '3680:3680'
-    volumes:
-      - ./data:/app/data
-      - ./logs:/app/logs
-    restart: unless-stopped
-```
+启用后，登录页出现 **使用企业 SSO 登录**。
 
-## 配置说明
+<img src="/assets/images/zh/sso/sources-list.webp" alt="系统设置里的身份源列表" />
 
-| 环境变量                    | 描述                       | 示例值                       |
-| --------------------------- | -------------------------- | ---------------------------- |
-| `CASDOOR_ENDPOINT`          | Casdoor 服务器地址         | `https://auth.cherry-ai.com` |
-| `CASDOOR_APP_ID`            | 在 Casdoor 中创建的应用 ID | `d29cf4a499060d916d5e`       |
-| `CASDOOR_APP_SECRET`        | 应用密钥，用于安全通信     | `your-casdoor-app-secret`    |
-| `CASDOOR_ORGANIZATION_NAME` | Casdoor 中的组织名称       | `cherry-studio`              |
-| `CASDOOR_APPLICATION_NAME`  | Casdoor 中的应用名称       | `cherry-studio-enterprise`   |
+<img src="/assets/images/zh/sso/add-source.webp" alt="新增身份源时选择类型" style={{width: '70%'}} />
 
-## 使用流程
+<Callout type="info">
+回调地址由服务的对外地址（环境变量 `API_URL`）生成。先配置好 `API_URL`，再登记回调地址。
+</Callout>
 
-### 客户端登录
+修改已启用的身份源时，改动先存为草稿，测试通过并应用后才替换线上配置。
 
-<img src="/assets/images/zh/carsdoor-login.webp" alt="Casdoor 登录界面" />
-1. 启动 Cherry Studio 企业版客户端
-2. 在登录界面选择「一键认证登录」
-3. 输入服务器地址：`https://api.your-domain.com`
-4. 系统会自动跳转到 Casdoor 认证页面
-5. 完成认证后客户端自动登录
+## 办公平台
 
-## 用户管理
+钉钉、飞书 / Lark、企业微信都使用企业自己创建的应用。应用只能由本企业的成员登录。
 
-### 添加用户
+### 钉钉 [#dingtalk]
 
-在 Casdoor 管理后台中：
+**在钉钉一侧**
 
-1. 进入「用户管理」页面
-2. 点击「添加用户」
-3. 填写用户信息：
-   - 用户名
-   - 邮箱
-   - 姓名
-   - 密码（可选，支持用户自行设置）
-4. 分配到对应的组织：`cherry-studio`
+1. 登录[钉钉开发者后台](https://open-dev.dingtalk.com/)，在 **应用开发 → 企业内部应用** 创建应用。操作的账号需要有应用开发权限，由企业管理员在钉钉管理后台的 **安全与权限 → 权限管理 → 子管理员** 添加，见[获取开发者权限](https://open.dingtalk.com/document/dingstart/obtain-developer-permissions)。
+2. 在 **凭证与基础信息** 复制 Client ID 和 Client Secret。CorpId 在开发者后台首页。
+3. 在 **开发配置 → 安全设置** 的 **重定向 URL（回调域名）** 填后台显示的回调地址。同一页的 **IP 白名单** 可以留空；填写后只有名单内的地址可以调用接口，需要包含部署服务器的出口 IP。
+4. 在 **开发配置 → 权限管理** 搜索下表的权限，点 **立即开通**。通讯录接口的 **权限范围** 选全部员工，或覆盖所有需要登录的成员。
+5. 在 **应用发布 → 版本管理与发布** 创建新版本，设置可见范围，把需要登录的成员加进去，保存后发布。
 
-## 安全注意事项
+| 登录时读取 | 需要开通的权限 | 是否必需 |
+| --- | --- | --- |
+| 成员身份、昵称 | 通讯录个人信息读权限（`Contact.User.Read`） | 必需 |
+| 成员的 userid | 成员信息读权限（`qyapi_get_member`） | 必需 |
+| 手机号 | 个人手机号信息（`Contact.User.mobile`） | 可选 |
 
-1. **保护应用密钥**：`CASDOOR_APP_SECRET` 是敏感信息，请妥善保管
-2. **HTTPS 部署**：生产环境务必使用 HTTPS 协议
-3. **定期更新**：定期更新应用密钥以确保安全性
-4. **访问控制**：在 Casdoor 中配置适当的访问控制策略
+登录后提供钉钉昵称、手机号（开通权限后），以及成员在钉钉里添加的个人邮箱。不提供企业邮箱和工号。
 
-## 故障排查
+官方文档：[创建应用](https://open.dingtalk.com/document/dingstart/create-application)、[实现登录第三方网站](https://open.dingtalk.com/document/orgapp/tutorial-obtaining-user-personal-information)、[通讯录权限](https://open.dingtalk.com/document/orgapp/address-book-permissions)、[根据 unionid 获取用户 userid](https://open.dingtalk.com/document/orgapp/query-a-user-by-the-union-id)。
 
-### 登录跳转失败
+**在后台**
 
-- 检查 `CASDOOR_ENDPOINT` 是否可访问
-- 确认 `API_URL` 配置是否正确
-- 验证网络连接和防火墙设置
+| 后台字段 | 取值 |
+| --- | --- |
+| Client ID、Client Secret | 应用的凭证 |
+| CorpId | 企业的 CorpId |
 
-### 认证失败
+<img src="/assets/images/zh/sso/form-dingtalk.webp" alt="钉钉的配置表单" style={{width: '70%'}} />
 
-- 检查 `CASDOOR_APP_ID` 和 `CASDOOR_APP_SECRET` 是否正确
-- 确认组织名和应用名配置是否匹配
-- 查看应用日志获取详细错误信息
+### 飞书 / Lark [#feishu]
 
----
+**在飞书一侧**
 
-如需更多技术支持，请联系：support@cherry-ai.com
+1. 登录[飞书开放平台](https://open.feishu.cn/app)（Lark 为 [Lark Developer](https://open.larksuite.com/app)），创建企业自建应用。
+2. 在 **凭证与基础信息** 复制 App ID 和 App Secret。
+3. 在 **安全设置 → 重定向 URL** 添加后台显示的回调地址。
+4. 在 **权限管理** 点 **开通权限**，按下表的权限标识搜索并开通。
+5. 在 **版本管理与发布** 创建版本，设置可用范围，把需要登录的成员加进去，提交后由企业管理员审核通过。权限在版本审核通过后生效。
+
+| 登录时读取 | 需要开通的权限 | 是否必需 |
+| --- | --- | --- |
+| 应用所属的企业 | 获取企业信息（`tenant:tenant:readonly`） | 必需 |
+| 成员身份、姓名 | 无需开通 | — |
+| 企业邮箱、工号 | 获取用户受雇信息（`contact:user.employee:readonly`） | 可选 |
+| 联系邮箱 | 获取用户邮箱信息（`contact:user.email:readonly`） | 可选 |
+| 手机号 | 获取用户手机号（`contact:user.phone:readonly`） | 可选 |
+| user ID | 获取用户 user ID（`contact:user.employee_id:readonly`） | 可选 |
+
+企业邮箱需要企业已启用飞书邮箱。
+
+<Callout type="info">
+后台在保存身份源时读取应用已生效的权限。应用的权限有变化时，等新版本审核通过，再回到后台重新保存一次身份源。
+</Callout>
+
+官方文档：[企业自建应用开发流程](https://open.feishu.cn/document/home/introduction-to-custom-app-development/self-built-application-development-process)、[获取授权码](https://open.feishu.cn/document/authentication-management/access-token/obtain-oauth-code)、[获取用户信息](https://open.feishu.cn/document/server-docs/authentication-management/login-state-management/get)。
+
+**在后台**
+
+| 后台字段 | 取值 |
+| --- | --- |
+| 站点 | 飞书或 Lark |
+| App ID、App Secret | 应用的凭证 |
+
+保存后，后台显示应用所属的企业名称。
+
+<img src="/assets/images/zh/sso/form-feishu.webp" alt="飞书 / Lark 的配置表单" style={{width: '70%'}} />
+
+### 企业微信 [#wecom]
+
+<Callout type="warn">
+企业微信要求回调地址使用已备案的域名，备案主体需与企业一致或有关联关系，不支持 IP 地址。服务的对外地址（`API_URL`）需要先配置成这样的域名，使用默认端口。
+
+设置域名时，企业微信要求把一个校验文件放到该域名的根目录，并能从公网通过 `http://域名/文件名` 访问。请在反向代理上为这个文件单独配置一条规则。
+</Callout>
+
+**在企业微信一侧**
+
+1. 登录[企业微信管理后台](https://work.weixin.qq.com/wework_admin/frame)，在 **应用管理 → 自建** 创建应用，可见范围选择需要登录的成员。
+2. 在应用详情复制 AgentId 和 Secret。CorpID 在 **我的企业 → 企业信息** 底部。
+3. 在应用详情的 **企业微信授权登录 → Web 网页** 把回调地址的域名设为授权回调域，只填域名，例如 `ai.example.com`。按页面提示下载校验文件并完成域名校验。
+4. 在应用详情的 **企业可信 IP** 填部署服务器的出口 IP。保存后约 1 分钟生效。
+
+| 登录时读取 | 需要的设置 | 是否必需 |
+| --- | --- | --- |
+| 成员身份、姓名、在职状态 | 成员在应用的可见范围内 | 必需 |
+
+登录后提供成员姓名，不提供手机号和邮箱。员工在电脑浏览器里用企业微信扫码登录。
+
+官方文档：[企业微信 Web 登录](https://developer.work.weixin.qq.com/document/path/98152)、[全局错误码](https://developer.work.weixin.qq.com/document/path/90313)。
+
+**在后台**
+
+| 后台字段 | 取值 |
+| --- | --- |
+| CorpID | 企业 ID |
+| AgentId、Secret | 应用的 AgentId 和 Secret |
+
+<img src="/assets/images/zh/sso/form-wecom.webp" alt="企业微信的配置表单" style={{width: '70%'}} />
+
+## 身份平台
+
+以下平台都通过 OIDC 接入。在平台一侧创建有后端的 Web 应用（授权码流程），把后台显示的回调地址登记为重定向 URI。
+
+登录时默认请求 `openid profile email`。需要其他范围时，在后台 **高级设置** 的 Scopes 里添加。
+
+### Microsoft Entra ID [#microsoft-entra-id]
+
+**在 Microsoft Entra 一侧**
+
+1. 登录 [Microsoft Entra 管理中心](https://entra.microsoft.com)（世纪互联为 [entra.microsoftonline.cn](https://entra.microsoftonline.cn)），在 **Entra ID → 应用注册** 点 **新建注册**。**支持的帐户类型** 选 **仅限单租户**，点 **注册**。
+2. 在应用的 **概述** 页复制 **应用程序（客户端）ID**。租户 ID 在 **Entra ID → 概述 → 属性** 的 **租户 ID**。
+3. 在应用的 **管理 → 身份验证** 点 **添加重定向 URI**，平台选 **Web**，填后台显示的回调地址，点 **配置**。
+4. 在 **证书和机密 → 客户端密码** 点 **新建客户端密码**，选择过期时间，添加后复制 **值**。值只在创建后显示一次。
+5. 在 **管理 → 令牌配置** 点 **添加可选声明**，令牌类型选 **ID**，添加 `xms_edov`。也可以在 **清单** 的 `optionalClaims.idToken` 里添加 `{"name": "xms_edov", "essential": false}`。
+
+| 登录时读取 | 需要的设置 | 是否必需 |
+| --- | --- | --- |
+| 成员身份、所属租户、姓名 | 无需设置 | — |
+| 邮箱 | 用户在 Entra 里有邮箱地址 | 可选 |
+| 邮箱域名是否已验证（`xms_edov`） | 第 5 步的可选声明 | 可选，切换身份源时"已验证域名的邮箱"规则使用 |
+
+登录后不提供手机号。
+
+租户内的所有用户默认都可以登录。只允许部分用户登录时，在 **Entra ID → 企业应用** 打开该应用，在 **属性** 把 **需要分配吗?** 设为 **是**，再到 **用户和组** 点 **添加用户/组**。开启后需要为应用授予管理员同意。
+
+客户端密码最长 24 个月。到期前新建一个，并在后台更新 Client Secret。
+
+官方文档：[注册应用](https://learn.microsoft.com/zh-cn/entra/identity-platform/quickstart-register-app)、[添加重定向 URI](https://learn.microsoft.com/zh-cn/entra/identity-platform/how-to-add-redirect-uri)、[添加客户端密码](https://learn.microsoft.com/zh-cn/entra/identity-platform/how-to-add-credentials)、[查找租户 ID](https://learn.microsoft.com/zh-cn/entra/fundamentals/how-to-find-tenant)、[配置可选声明](https://learn.microsoft.com/zh-cn/entra/identity-platform/optional-claims)、[可选声明参考](https://learn.microsoft.com/zh-cn/entra/identity-platform/optional-claims-reference)、[将应用限制为一组用户](https://learn.microsoft.com/zh-cn/entra/identity-platform/howto-restrict-your-app-to-a-set-of-users)、[国家云](https://learn.microsoft.com/zh-cn/entra/identity-platform/authentication-national-cloud)。世纪互联的同名文档在 [docs.azure.cn](https://docs.azure.cn/zh-cn/entra/identity-platform/quickstart-register-app)。
+
+**在后台**
+
+| 后台字段 | 取值 |
+| --- | --- |
+| 云环境 | 国际版或世纪互联，与注册应用的管理中心一致 |
+| 租户 ID | 租户 ID，GUID 格式，例如 `3f9a2c1e-7b4d-4e8a-9c6f-2d1b8e5a7c40` |
+| Client ID | 应用程序（客户端）ID |
+| Client Secret | 客户端密码的值 |
+
+只允许所填租户的成员登录。
+
+<img src="/assets/images/zh/sso/form-entra.webp" alt="Microsoft Entra ID 的配置表单" style={{width: '70%'}} />
+
+### Google Workspace [#google-workspace]
+
+<Callout type="warn">
+Google 要求重定向 URI 使用 HTTPS，主机不能是 IP 地址，域名后缀需在公共后缀列表内。服务的对外地址（`API_URL`）需要先配置成这样的域名。
+</Callout>
+
+**在 Google 一侧**
+
+1. 登录 Google Cloud 控制台，选择一个属于本组织的项目，打开 [Google Auth Platform](https://console.developers.google.com/auth/overview)。首次使用时按提示完成应用注册。
+2. 在 [Audience](https://console.developers.google.com/auth/audience) 页，**User type** 选 **Internal**。
+3. 在 [Clients](https://console.developers.google.com/auth/clients) 页点 **Create client**，**Application type** 选 **Web application**，在 **Authorized redirect URIs** 添加后台显示的回调地址，点 **Create**。
+4. 创建完成时复制 Client ID 和 Client secret。Client secret 只在创建时完整显示。
+
+| 登录时读取 | 需要的设置 | 是否必需 |
+| --- | --- | --- |
+| 成员身份、姓名、邮箱 | 无需设置 | — |
+| 账号所属的域名（`hd`） | 账号属于 Google Workspace 或 Cloud 组织 | 必需 |
+
+登录后不提供手机号。
+
+**User type** 为 **Internal** 时，只有本组织的账号能完成授权。
+
+官方文档：[OpenID Connect](https://developers.google.com/identity/openid-connect/openid-connect)、[Manage OAuth Clients](https://support.google.com/cloud/answer/15549257)、[Manage App Audience](https://support.google.com/cloud/answer/15549945)。
+
+**在后台**
+
+| 后台字段 | 取值 |
+| --- | --- |
+| 公司域名 | Workspace 的域名，例如 `example.com`。可以填多个 |
+| Client ID、Client Secret | 第 4 步复制的凭证 |
+
+只允许所填域名的账号登录。
+
+### Okta [#okta]
+
+**在 Okta 一侧**
+
+1. 登录 Okta Admin Console，在 **Applications → Applications** 点 **Create App Integration**。**Sign-in method** 选 **OIDC - OpenID Connect**，应用类型选 **Web Application**，点 **Next**。
+2. **Grant type** 保留 **Authorization Code**。在 **Sign-in redirect URIs** 填后台显示的回调地址。
+3. 在 **Assignments** 选择全员可用，或选 **Limit access to selected groups** 并填需要登录的组。点 **Save**。
+4. 在应用的 **General** 页签复制 **Client ID**。**Client authentication** 选 **Client secret**，复制 Client secret。
+5. 点 Admin Console 右上角的用户名，下拉菜单里显示 Okta 域名，例如 `example.okta.com`。
+
+| 登录时读取 | 需要的设置 | 是否必需 |
+| --- | --- | --- |
+| 成员身份、姓名、邮箱 | 无需设置 | — |
+
+只有分配给应用的用户和组可以登录。之后要调整时，在应用的 **Assignments** 页签点 **Assign to People** 或 **Assign to Groups**。
+
+官方文档：[Create OIDC app integrations](https://help.okta.com/en-us/content/topics/apps/apps_app_integration_wizard_oidc.htm)、[Assign app integrations](https://help.okta.com/en-us/content/topics/apps/apps-assign-applications.htm)、[Authorization servers](https://developer.okta.com/docs/concepts/auth-servers/)、[Configure an access policy](https://developer.okta.com/docs/guides/configure-access-policy/main/)、[Find your Okta domain](https://developer.okta.com/docs/guides/find-your-domain/main/)。
+
+**在后台**
+
+| 后台字段 | 取值 |
+| --- | --- |
+| Okta 域名 | Okta 域名，例如 `example.okta.com` |
+| 授权服务器 | 见下表 |
+| Client ID、Client Secret | 应用的凭证 |
+
+| 授权服务器 | 对应 Okta 里的 | Issuer |
+| --- | --- | --- |
+| 组织级 | Org authorization server | `https://{Okta 域名}` |
+| 默认 | 名为 default 的 custom authorization server | `https://{Okta 域名}/oauth2/default` |
+| 自定义 | 自建的 custom authorization server。Server ID 在 **Security → API → Authorization Servers** | `https://{Okta 域名}/oauth2/{Server ID}` |
+
+- 没有开通 API Access Management 的 Okta 组织选 **组织级**。
+- 选 **默认** 或 **自定义** 时，该授权服务器的 **Access Policies** 里需要有适用于本应用的策略和规则。
+
+### Keycloak [#keycloak]
+
+**在 Keycloak 一侧**
+
+1. 登录 Keycloak Admin Console，切换到员工所在的 Realm，点 **Clients → Create client**。**Client type** 保留 **OpenID Connect**，填 **Client ID**。
+2. 打开 **Client authentication**，保留 **Standard flow**。
+3. 在 **Valid redirect URIs** 填后台显示的回调地址，保存。
+4. 在 **Credentials** 页签，**Client Authenticator** 保留 **Client ID and Secret**，复制 Client Secret。
+
+| 登录时读取 | 需要的设置 | 是否必需 |
+| --- | --- | --- |
+| 成员身份 | 无需设置 | — |
+| 姓名、邮箱 | Client 的 **Client scopes** 里有 `profile`、`email` | 可选 |
+
+官方文档：[Creating an OpenID Connect client](https://www.keycloak.org/docs/latest/server_admin/index.html#proc-creating-oidc-client_server_administration_guide)、[Confidential client credentials](https://www.keycloak.org/docs/latest/server_admin/index.html#_client-credentials)、[Client scopes](https://www.keycloak.org/docs/latest/server_admin/index.html#_client_scopes)、[OIDC endpoints](https://www.keycloak.org/securing-apps/oidc-layers)。
+
+**在后台**
+
+| 后台字段 | 取值 |
+| --- | --- |
+| 地址 | Keycloak 的访问地址，例如 `https://id.company.com` |
+| Realm | Realm 的名称 |
+| Client ID、Client Secret | Client 的凭证 |
+
+后台按 `{地址}/realms/{Realm}` 生成 Issuer，可在 **高级设置** 查看。它需要与 `{地址}/realms/{Realm}/.well-known/openid-configuration` 里的 `issuer` 完全相同。
+
+### Authing [#authing]
+
+**在 Authing 一侧**
+
+1. 登录 Authing 控制台，在 **应用 → 自建应用** 点 **创建自建应用**，填 **应用名称** 和 **认证地址**，选择应用类型，点 **创建**。
+2. 在应用详情的 **应用配置**，把后台显示的回调地址填到 **认证配置 → 登录回调 URL**，并从 **端点信息** 复制 App ID 和 App Secret。
+3. 在 **协议配置**，授权模式保留 `authorization_code`，**换取 token 身份验证方式** 选 `client_secret_basic`，**id_token 签名算法** 选 `RS256`。
+4. 在 **访问授权 → 应用访问控制** 设置可以登录的用户。默认权限为 **允许所有用户访问**。
+
+| 登录时读取 | 需要的设置 | 是否必需 |
+| --- | --- | --- |
+| 成员身份、姓名、邮箱 | 无需设置 | — |
+| 手机号 | 在后台 **高级设置** 的 Scopes 里加上 `phone` | 可选 |
+
+官方文档：[创建自建应用](https://docs.authing.cn/v2/guides/app-new/create-app/create-app.html)、[应用配置](https://docs.authing.cn/v2/guides/app-new/create-app/app-configuration.html)、[协议配置](https://docs.authing.cn/v2/guides/app-new/create-app/protocol-config.html)、[成为 OpenID Connect 身份源](https://docs.authing.cn/v2/guides/federation/oidc.html)、[访问授权](https://docs.authing.cn/v2/guides/app-new/create-app/application-access-control.html)、[scope 对应的用户信息](https://docs.authing.cn/v2/concepts/oidc-common-questions.html)。
+
+**在后台**
+
+| 后台字段 | 取值 |
+| --- | --- |
+| 应用域名 | 认证地址的域名，例如 `company.authing.cn` |
+| Client ID、Client Secret | 应用的 App ID 和 App Secret |
+
+### Casdoor [#casdoor]
+
+**在 Casdoor 一侧**
+
+1. 登录 Casdoor 管理后台，在 **Identity → Applications** 添加应用，**Organization** 选员工所在的组织。
+2. 在 **Redirect URLs** 添加后台显示的回调地址，保存。
+3. 在应用的 **OIDC/OAuth** 页签复制 Client ID 和 Client secret。**Token format** 保留 `JWT`，**Token fields** 留空。
+
+| 登录时读取 | 需要的设置 | 是否必需 |
+| --- | --- | --- |
+| 成员身份、所属组织 | **Token format** 为 `JWT` | 必需 |
+| 用户名、姓名、邮箱 | 无需设置 | — |
+| 手机号 | 在后台 **高级设置** 的 Scopes 里加上 `phone`，并把字段映射里的手机号改为 `phone` | 可选 |
+
+官方文档：[Create and configure an application](https://casdoor.ai/docs/application/config/)、[Application terminology](https://casdoor.ai/docs/application/terminology/)、[Standard OIDC client](https://casdoor.ai/docs/how-to-connect/oidc-client/)、[Token format](https://casdoor.ai/docs/token/overview/)。
+
+**在后台**
+
+| 后台字段 | 取值 |
+| --- | --- |
+| 地址 | Casdoor 的访问地址，例如 `https://id.company.com`。组织开启了 **Use organization issuer** 时填 `https://id.company.com/orgs/{组织名}` |
+| 组织 | 应用所属组织的名称 |
+| Client ID、Client Secret | 应用的凭证 |
+
+只允许所填组织的用户登录。
+
+### 飞书集成平台 [#feishu-anycross]
+
+<Callout type="warn">
+飞书集成平台的登录回调地址只支持 HTTPS。服务的对外地址（`API_URL`）需要先配置成 HTTPS 地址。
+</Callout>
+
+应用单点登录需要飞书商业专业版及以上或企业版，由有"身份集成"管理权限的管理员配置。
+
+**在飞书集成平台一侧**
+
+1. 登录[飞书集成平台](https://anycross.feishu.cn/)，在 **身份集成 → 应用单点登录** 点 **新建应用**，选择自建应用。
+2. 在 **认证配置 → 登录回调 URL** 填后台显示的回调地址。
+3. 在 OIDC 协议配置的 **权限范围 (Scope)** 勾选 `profile`、`email`、`phone`。
+4. 在 **访问授权 → 应用访问控制** 添加可访问成员。
+5. 点 **保存并启用**。
+6. 从页面右侧的 **应用凭证** 和 **协议端点** 复制应用凭证和服务发现地址。
+
+| 登录时读取 | 需要的设置 | 是否必需 |
+| --- | --- | --- |
+| 成员身份 | 无需设置 | — |
+| 姓名、工号 | 勾选 `profile` | 必需 |
+| 邮箱 | 勾选 `email` | 必需 |
+| 手机号 | 勾选 `phone` | 必需 |
+
+不需要其中某一项时，在飞书一侧不勾选，并在后台 **高级设置** 的 Scopes 里去掉同名的范围。
+
+官方文档：[配置应用单点登录](https://anycross.feishu.cn/documentation/platform/configure-sso)、[OIDC 协议](https://anycross.feishu.cn/documentation/sso/protocol/OIDC)、[快速上手飞书集成平台](https://www.feishu.cn/hc/zh-CN/articles/424209443897)。
+
+**在后台**
+
+| 后台字段 | 取值 |
+| --- | --- |
+| 服务发现地址 | 协议端点里的服务发现地址 |
+| Client ID、Client Secret | 应用凭证 |
+
+飞书一侧的 ID Token 签名算法不是 RS256 时，在后台 **高级设置** 把 **ID Token 签名算法** 改成相同的值。
+
+## 通用协议
+
+### OIDC [#oidc]
+
+| 后台字段 | 取值 |
+| --- | --- |
+| Issuer | 身份源的签发地址，后台从它读取发现文档。需与发现文档里的 `issuer` 完全相同 |
+| Client ID、Client Secret | 应用的凭证 |
+
+**高级设置** 里可以修改 Scopes、令牌端点认证方式和字段映射。
+
+<img src="/assets/images/zh/sso/form-oidc.webp" alt="OIDC 的配置表单" style={{width: '70%'}} />
+
+### SAML 2.0 [#saml]
+
+1. 把后台显示的 SP Entity ID 和 ACS 地址登记到身份源，或导入 SP 元数据地址。
+2. 在后台填身份源的元数据地址，或上传元数据 XML。
+
+身份源要求对登录请求签名时，后台自动生成签名证书，证书包含在 SP 元数据里。
+
+- 身份源的元数据需要包含 HTTP-Redirect 方式的登录地址。
+- 登录由本服务发起。请用后台的 **测试登录** 验证，身份源后台自带的测试按钮不适用。
+- 默认要求身份源对响应和断言都签名。身份源只对断言签名时，在 **高级设置** 关闭"响应必须签名"，或在身份源一侧改为同时签名。Microsoft Entra ID 默认只对断言签名，见[证书签名选项](https://learn.microsoft.com/zh-cn/entra/identity/enterprise-apps/certificate-signing-options)。
+- 默认用 NameID 作为用户 ID，从 `displayName`、`email`、`mobile` 属性读取姓名、邮箱和手机号。身份源使用别的属性名时，在 **高级设置** 的字段映射里修改。
+
+<img src="/assets/images/zh/sso/form-saml.webp" alt="SAML 的配置表单" style={{width: '70%'}} />
+
+<Callout type="warn">
+SAML 登录需要服务的对外地址使用 HTTPS。
+</Callout>
+
+### LDAP / Active Directory [#ldap]
+
+| 后台字段 | 取值 |
+| --- | --- |
+| 服务器地址 | 主机和端口，例如 `ldap.example.com:636` |
+| 传输加密 | LDAPS、StartTLS 或不加密 |
+| CA 证书 | 目录服务使用私有 CA 时上传 |
+| Bind DN、密码 | 用于搜索用户的服务账号 |
+| Base DN | 搜索的起点 |
+| 过滤器 | 例如 `(sAMAccountName={username})` |
+| ID 属性 | Active Directory 用 `objectGUID`，OpenLDAP 用 `entryUUID` |
+
+员工在登录页输入域账号和密码。同一账号从同一 IP 连续输错 5 次后锁定 15 分钟。
+
+<img src="/assets/images/zh/sso/form-ldap.webp" alt="LDAP / Active Directory 的配置表单" style={{width: '70%'}} />
+
+## 员工登录
+
+员工在登录页点 **使用企业 SSO 登录**。启用了多个身份源时，先选择登录方式。
+
+<img src="/assets/images/zh/sso/login-page.webp" alt="登录页的企业 SSO 入口" style={{width: '50%'}} />
+
+<img src="/assets/images/zh/sso/sso-choose.webp" alt="选择登录方式" style={{width: '60%'}} />
+
+**会话有效期** 到期后，员工需要重新登录。
+
+## 账号开通和绑定
+
+### 首次登录
+
+员工第一次用某个身份源登录，这个身份还没有关联账号时，页面给出两个选择：
+
+- **我是新员工**：创建账号，加入身份源设置的分组。身份源打开了 **首次登录自动开通** 才显示。
+- **绑定已有账号**：把这个身份关联到员工已有的账号。
+
+<img src="/assets/images/zh/sso/sso-first-sign-in.webp" alt="首次登录时选择我是新员工或绑定已有账号" style={{width: '60%'}} />
+
+绑定已有账号时，用以下任一方式验证原账号：
+
+- 用其他登录方式验证：点 **用钉钉验证** 这类按钮，用已关联原账号的另一种登录方式登录一次。页面列出其他已启用的身份源。
+- 输入原账号和密码：在 **原账号**、**原密码** 填原账号的用户名和密码，点 **绑定并登录**。
+
+<img src="/assets/images/zh/sso/sso-link-existing.webp" alt="绑定已有账号" style={{width: '60%'}} />
+
+身份源没有打开 **首次登录自动开通** 时，页面直接进入 **绑定已有账号**。没有账号的员工点 **没有账号**，页面提示联系管理员。
+
+### 在客户端绑定登录方式
+
+员工在桌面客户端的 **设置 → 账户 → 登录方式** 查看自己的登录方式。这里列出服务端已启用的身份源和密码，已绑定的身份源显示最近使用的日期。
+
+<img src="/assets/images/zh/sso/client-sign-in-methods.webp" alt="客户端设置里的登录方式" />
+
+1. 在未绑定的身份源一行点 **绑定**。客户端在浏览器里打开该身份源的登录页，这一行显示 **等待浏览器**。
+2. 在浏览器里登录。
+3. 页面显示已绑定后，点 **回到 Cherry Studio**。
+
+<img src="/assets/images/zh/sso/self-link-done.webp" alt="浏览器里的绑定完成页" style={{width: '60%'}} />
+
+等待浏览器时可以点 **取消**。浏览器里的登录需要在 10 分钟内完成，超时后重新点 **绑定**。
+
+员工不能自己解除绑定，解除由管理员在 **用户管理** 里操作。已停用的身份源只在员工已绑定时列出，标为 **已停用**。
+
+### 设置密码
+
+**登录方式** 的最后一行是 **密码**。
+
+- 没有密码的账号，例如首次登录自动开通的账号，点 **设置密码**，填写 **用户名**、**新密码**、**确认新密码**。用户名预填账号的邮箱，可以修改，不能和其他账号的用户名重复。设置后用这个用户名和密码登录。
+- 账号还没有关联任何身份源，或企业在用从 Casdoor 环境变量升级来的身份源而本人还没有关联它时，只能沿用原用户名。
+- 已有密码的账号，这一行显示用户名，点 **修改密码** 修改。
+- 密码至少 6 个字符。
+- 打开 **只允许 SSO 登录** 后，不显示 **密码** 这一行，不能设置或修改密码。
+
+### 管理员操作
+
+管理员可以在 **用户管理** 里查看成员的登录方式、解除关联、强制下线。强制下线会让成员的登录会话失效，并更换个人 API 密钥。管理员不能替成员绑定身份源。
+
+- 首次登录自动开通的账号没有密码。解除它唯一的关联前，先在 **用户管理** 为它设置密码，成员之后可以在登录时选择 **绑定已有账号** 重新关联。
+- 初始管理员不能绑定身份源，始终使用密码登录。需要用 SSO 登录的管理员，把对应的成员账号设为管理员角色。
+
+<img src="/assets/images/zh/sso/member-detail.webp" alt="成员详情里的登录方式" style={{width: '60%'}} />
+
+**用户管理** 列表可以按 **SSO 绑定** 筛选：**全部 SSO 绑定**、**已绑定 SSO**、**未绑定 SSO**。已绑定指关联了已启用的身份源。已绑定和未绑定只包含启用状态的成员，不含初始管理员。
+
+## 只允许 SSO 登录 [#sso-only]
+
+在 **系统设置 → 登录** 打开 **只允许 SSO 登录**。需要至少有一个已启用的身份源。
+
+打开前会弹出确认，列出开启后的影响，以及已绑定、未绑定的人数。人数只统计启用状态的成员，不含初始管理员。有未绑定的人时，点 **查看名单** 在新标签页打开 **用户管理** 里 **未绑定 SSO** 的成员。
+
+<img src="/assets/images/zh/sso/sso-only-confirm.webp" alt="打开只允许 SSO 登录前的确认" style={{width: '70%'}} />
+
+开启后：
+
+- 除初始管理员外，所有人只能用 SSO 登录。已用密码登录的人会被登出。当前操作的管理员不是初始管理员且用密码登录时，也会被登出，确认框里会提示。
+- 初始管理员仍可以用密码登录管理后台。
+- 客户端登录页不再显示账号密码，员工点 **在浏览器中继续** 用 SSO 登录。
+- 1.x 桌面客户端无法登录，需要升级到 2.x。
+- 未绑定的人首次 SSO 登录时，仍可以用原账号和密码绑定。
+
+## 切换身份源 [#switch-source]
+
+更换身份源时，新建一个身份源并在 **迁移自** 里选择原身份源。迁移期内新旧身份源同时可用，员工用新身份源登录时按规则对上原账号：
+
+| 规则 | 说明 |
+| --- | --- |
+| 同一 ID | 新旧身份源给出同一个用户 ID |
+| 映射表 | 导入"原外部 ID → 新外部 ID"的 CSV |
+| 同一目录字段 | 工号、登录名等字段相同 |
+| 已验证域名的邮箱 | 邮箱属于所填的域名 |
+| 员工自证 | 员工用原身份源再登录一次 |
+
+<img src="/assets/images/zh/sso/migration-rules.webp" alt="身份源里的迁移设置" style={{width: '70%'}} />
+
+身份源列表里点 **迁移中** 可以查看进度、处理未对上和冲突的成员、手动绑定。手动绑定只能绑定员工用新身份源登录过的身份。全部处理完后点 **完成迁移**，可同时停用原身份源。
+
+<img src="/assets/images/zh/sso/migration-progress.webp" alt="迁移进度" />
+
+## 从 Casdoor 环境变量升级
+
+旧版本通过 `CASDOOR_ENDPOINT` 等环境变量配置的 Casdoor 登录，升级后自动转为一个身份源，回调地址不变，仍是 `{API_URL}/auth/casdoor/callback`，原有成员按用户名对上原账号。
+
+自动转换只需要 `CASDOOR_ENDPOINT`：
+
+- 没有设置 `CASDOOR_APP_ID`、`CASDOOR_APP_SECRET` 时，沿用原来的默认值。
+- 没有设置 `CASDOOR_ORGANIZATION_NAME` 时不限制组织；设置后只允许该组织的成员登录。
+
+转换只进行一次，之后再修改 `CASDOOR_*` 环境变量不起作用。`CASDOOR_ENDPOINT` 不是有效的 `http://` 或 `https://` 地址时不会转换，**系统设置 → 登录** 页会提示修正 `CASDOOR_ENDPOINT`，修正后重启服务。
+
+`JWT_SECRET` 没有设置或仍是默认值时，SSO 照常可用，**系统设置 → 登录** 页显示"JWT_SECRET 仍是默认值，请在部署配置中修改"。修改 `JWT_SECRET` 后所有人需要重新登录一次，身份源配置不受影响。
+
+## 常见问题
+
+登录失败页底部显示 **参考编号**。在服务端日志里搜索这个编号，可以找到这次登录的记录。
+
+| 提示 | 处理 |
+| --- | --- |
+| 不是本企业成员 | 登录的账号不属于所配置的企业、租户或组织 |
+| 身份源返回了错误 | 检查签发地址、租户、应用凭证和回调地址 |
+| 证书验证失败 | 检查身份源的证书、域名和信任链，私有 CA 需上传 CA 证书 |
+| 无法连接身份源 | 检查服务器到身份源的网络；需要代理时设置 `SSO_HTTPS_PROXY` |
+| 服务器的出口 IP 不在企业可信 IP 里 | 在企业微信管理后台的应用详情里，把部署服务器的出口 IP 加入企业可信 IP |
+| 应用缺少必需的权限 | 在开放平台为应用开通权限并发布。钉钉还需确认通讯录权限范围覆盖该成员 |
+| 企业微信扫码后提示无权限 | 把该成员加入应用的可见范围 |
+| 企业微信页面显示"redirect_uri 与配置的授权完成回调域名不一致" | 企业微信后台的授权回调域需要与服务对外地址的域名相同 |
+| 账号数量已达上限 | 授权的用户数已用完。停用不再使用的账号，或更换授权 |
+| 飞书测试登录通过，但邮箱、手机号为空 | 开通对应权限，等版本审核通过后重新保存身份源 |
+| Okta 测试登录提示"身份源返回了错误" | 授权服务器选了"默认"或"自定义"，但 Okta 组织没有该授权服务器。改选"组织级" |
+| Casdoor 登录提示"不是本企业成员" | 账号不属于所填的组织，或应用的 Token format 不带 `owner` |
+| 飞书集成平台登录时提示"当前用户没有此 SSO 应用的访问权限" | 在 **访问授权 → 应用访问控制** 添加该成员 |
+| 飞书集成平台登录时提示"redirect_uri 未配置在 SSO应用的登录回调 URL 列表内" | 登录回调 URL 需要与后台显示的回调地址完全相同 |
+| 没有开通账号 | 打开"首次登录自动开通"，或由管理员先创建账号 |
+| 绑定已有账号时提示"没有找到你的账号" | 用来验证的登录方式还没有关联账号。改用原账号和密码绑定，或换一种已关联的登录方式 |
+| 该账号不能绑定 | 初始管理员不能绑定身份源；或该账号已关联这个身份源的另一个身份 |
+| 在客户端绑定时提示"这个…账号已绑定到其他账号" | 这个身份已关联另一个账号。管理员解除原有的关联后，员工重新绑定 |
