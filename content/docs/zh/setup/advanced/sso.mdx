@@ -42,7 +42,7 @@ import {Callout} from "fumadocs-ui/components/callout";
 
 钉钉、飞书 / Lark、企业微信都使用企业自己创建的应用。应用只能由本企业的成员登录。
 
-### 钉钉
+### 钉钉 [#dingtalk]
 
 **在钉钉一侧**
 
@@ -71,7 +71,7 @@ import {Callout} from "fumadocs-ui/components/callout";
 
 <img src="/assets/images/zh/sso/form-dingtalk.webp" alt="钉钉的配置表单" style={{width: '70%'}} />
 
-### 飞书 / Lark
+### 飞书 / Lark [#feishu]
 
 **在飞书一侧**
 
@@ -109,7 +109,7 @@ import {Callout} from "fumadocs-ui/components/callout";
 
 <img src="/assets/images/zh/sso/form-feishu.webp" alt="飞书 / Lark 的配置表单" style={{width: '70%'}} />
 
-### 企业微信
+### 企业微信 [#wecom]
 
 <Callout type="warn">
 企业微信要求回调地址使用已备案的域名，备案主体需与企业一致或有关联关系，不支持 IP 地址。服务的对外地址（`API_URL`）需要先配置成这样的域名，使用默认端口。
@@ -147,7 +147,7 @@ import {Callout} from "fumadocs-ui/components/callout";
 
 登录时默认请求 `openid profile email`。需要其他范围时，在后台 **高级设置** 的 Scopes 里添加。
 
-### Microsoft Entra ID
+### Microsoft Entra ID [#microsoft-entra-id]
 
 **在 Microsoft Entra 一侧**
 
@@ -184,7 +184,7 @@ import {Callout} from "fumadocs-ui/components/callout";
 
 <img src="/assets/images/zh/sso/form-entra.webp" alt="Microsoft Entra ID 的配置表单" style={{width: '70%'}} />
 
-### Google Workspace
+### Google Workspace [#google-workspace]
 
 <Callout type="warn">
 Google 要求重定向 URI 使用 HTTPS，主机不能是 IP 地址，域名后缀需在公共后缀列表内。服务的对外地址（`API_URL`）需要先配置成这样的域名。
@@ -217,7 +217,7 @@ Google 要求重定向 URI 使用 HTTPS，主机不能是 IP 地址，域名后�
 
 只允许所填域名的账号登录。
 
-### Okta
+### Okta [#okta]
 
 **在 Okta 一侧**
 
@@ -252,7 +252,7 @@ Google 要求重定向 URI 使用 HTTPS，主机不能是 IP 地址，域名后�
 - 没有开通 API Access Management 的 Okta 组织选 **组织级**。
 - 选 **默认** 或 **自定义** 时，该授权服务器的 **Access Policies** 里需要有适用于本应用的策略和规则。
 
-### Keycloak
+### Keycloak [#keycloak]
 
 **在 Keycloak 一侧**
 
@@ -278,7 +278,7 @@ Google 要求重定向 URI 使用 HTTPS，主机不能是 IP 地址，域名后�
 
 后台按 `{地址}/realms/{Realm}` 生成 Issuer，可在 **高级设置** 查看。它需要与 `{地址}/realms/{Realm}/.well-known/openid-configuration` 里的 `issuer` 完全相同。
 
-### Authing
+### Authing [#authing]
 
 **在 Authing 一侧**
 
@@ -301,7 +301,7 @@ Google 要求重定向 URI 使用 HTTPS，主机不能是 IP 地址，域名后�
 | 应用域名 | 认证地址的域名，例如 `company.authing.cn` |
 | Client ID、Client Secret | 应用的 App ID 和 App Secret |
 
-### Casdoor
+### Casdoor [#casdoor]
 
 **在 Casdoor 一侧**
 
@@ -327,7 +327,7 @@ Google 要求重定向 URI 使用 HTTPS，主机不能是 IP 地址，域名后�
 
 只允许所填组织的用户登录。
 
-### 飞书集成平台
+### 飞书集成平台 [#feishu-anycross]
 
 <Callout type="warn">
 飞书集成平台的登录回调地址只支持 HTTPS。服务的对外地址（`API_URL`）需要先配置成 HTTPS 地址。
@@ -366,7 +366,7 @@ Google 要求重定向 URI 使用 HTTPS，主机不能是 IP 地址，域名后�
 
 ## 通用协议
 
-### OIDC
+### OIDC [#oidc]
 
 | 后台字段 | 取值 |
 | --- | --- |
@@ -377,7 +377,7 @@ Google 要求重定向 URI 使用 HTTPS，主机不能是 IP 地址，域名后�
 
 <img src="/assets/images/zh/sso/form-oidc.webp" alt="OIDC 的配置表单" style={{width: '70%'}} />
 
-### SAML 2.0
+### SAML 2.0 [#saml]
 
 1. 把后台显示的 SP Entity ID 和 ACS 地址登记到身份源，或导入 SP 元数据地址。
 2. 在后台填身份源的元数据地址，或上传元数据 XML。
@@ -395,7 +395,7 @@ Google 要求重定向 URI 使用 HTTPS，主机不能是 IP 地址，域名后�
 SAML 登录需要服务的对外地址使用 HTTPS。
 </Callout>
 
-### LDAP / Active Directory
+### LDAP / Active Directory [#ldap]
 
 | 后台字段 | 取值 |
 | --- | --- |
@@ -478,7 +478,7 @@ SAML 登录需要服务的对外地址使用 HTTPS。
 
 **用户管理** 列表可以按 **SSO 绑定** 筛选：**全部 SSO 绑定**、**已绑定 SSO**、**未绑定 SSO**。已绑定指关联了已启用的身份源。已绑定和未绑定只包含启用状态的成员，不含初始管理员。
 
-## 只允许 SSO 登录
+## 只允许 SSO 登录 [#sso-only]
 
 在 **系统设置 → 登录** 打开 **只允许 SSO 登录**。需要至少有一个已启用的身份源。
 
@@ -494,7 +494,7 @@ SAML 登录需要服务的对外地址使用 HTTPS。
 - 1.x 桌面客户端无法登录，需要升级到 2.x。
 - 未绑定的人首次 SSO 登录时，仍可以用原账号和密码绑定。
 
-## 切换身份源
+## 切换身份源 [#switch-source]
 
 更换身份源时，新建一个身份源并在 **迁移自** 里选择原身份源。迁移期内新旧身份源同时可用，员工用新身份源登录时按规则对上原账号：
 
