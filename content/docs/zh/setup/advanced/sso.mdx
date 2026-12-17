@@ -514,9 +514,16 @@ SAML 登录需要服务的对外地址使用 HTTPS。
 
 ## 从 Casdoor 环境变量升级
 
-旧版本通过 `CASDOOR_ENDPOINT` 等环境变量配置的 Casdoor 登录，升级后自动转为一个身份源，回调地址不变，原有成员按用户名对上原账号。
+旧版本通过 `CASDOOR_ENDPOINT` 等环境变量配置的 Casdoor 登录，升级后自动转为一个身份源，回调地址不变，仍是 `{API_URL}/auth/casdoor/callback`，原有成员按用户名对上原账号。
 
-自动转换需要以下环境变量都已设置：`CASDOOR_ENDPOINT`、`CASDOOR_APP_ID`、`CASDOOR_APP_SECRET`、`CASDOOR_ORGANIZATION_NAME`、`JWT_SECRET`。缺少时 **系统设置 → 登录** 页会列出缺少的项，补齐后重启服务。
+自动转换只需要 `CASDOOR_ENDPOINT`：
+
+- 没有设置 `CASDOOR_APP_ID`、`CASDOOR_APP_SECRET` 时，沿用原来的默认值。
+- 没有设置 `CASDOOR_ORGANIZATION_NAME` 时不限制组织；设置后只允许该组织的成员登录。
+
+转换只进行一次，之后再修改 `CASDOOR_*` 环境变量不起作用。`CASDOOR_ENDPOINT` 不是有效的 `http://` 或 `https://` 地址时不会转换，**系统设置 → 登录** 页会提示修正 `CASDOOR_ENDPOINT`，修正后重启服务。
+
+`JWT_SECRET` 没有设置或仍是默认值时，SSO 照常可用，**系统设置 → 登录** 页显示"JWT_SECRET 仍是默认值，请在部署配置中修改"。修改 `JWT_SECRET` 后所有人需要重新登录一次，身份源配置不受影响。
 
 ## 常见问题
 
